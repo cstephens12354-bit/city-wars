@@ -10,6 +10,7 @@ on:
       - 'scenes/**'
       - 'assets/**'
       - 'tests/**'
+      - 'supabase/**'
       - 'export_presets.cfg'
       - '.github/workflows/android-apk.yml'
 
