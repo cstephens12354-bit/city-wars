@@ -137,6 +137,20 @@ func _create_interface() -> void:
 	_add_action_button(actions, "CORNER SHOP\n400 WB", _select_build_mode.bind("shop"))
 	_add_action_button(actions, "CANCEL", _cancel_build_mode)
 
+	var zoom_controls := VBoxContainer.new()
+	zoom_controls.anchor_left = 1.0
+	zoom_controls.anchor_right = 1.0
+	zoom_controls.anchor_top = 0.5
+	zoom_controls.anchor_bottom = 0.5
+	zoom_controls.offset_left = -76
+	zoom_controls.offset_right = -16
+	zoom_controls.offset_top = -70
+	zoom_controls.offset_bottom = 70
+	zoom_controls.add_theme_constant_override("separation", 8)
+	ui.add_child(zoom_controls)
+	_add_zoom_button(zoom_controls, "＋", _zoom_in)
+	_add_zoom_button(zoom_controls, "−", _zoom_out)
+
 	status_label = _make_label("Welcome to City Wars. Select a plot or choose a business to build.", 16, Color("#FFFFFF"))
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -161,6 +175,31 @@ func _create_interface() -> void:
 	selected_label.offset_right = 300
 	selected_label.offset_bottom = 108
 	ui.add_child(selected_label)
+
+
+func _add_zoom_button(parent: VBoxContainer, caption: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(58, 58)
+	button.add_theme_font_size_override("font_size", 26)
+	button.add_theme_color_override("font_color", Color("#FFFFFF"))
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#172B32")
+	style.corner_radius_top_left = 12
+	style.corner_radius_top_right = 12
+	style.corner_radius_bottom_left = 12
+	style.corner_radius_bottom_right = 12
+	button.add_theme_stylebox_override("normal", style)
+	button.pressed.connect(action)
+	parent.add_child(button)
+
+
+func _zoom_in() -> void:
+	_set_zoom(camera_zoom * 1.15)
+
+
+func _zoom_out() -> void:
+	_set_zoom(camera_zoom / 1.15)
 
 
 func _make_label(value: String, font_size: int, colour: Color) -> Label:
