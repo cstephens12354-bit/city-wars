@@ -209,7 +209,33 @@ jobs:
             PERFORM public.city_state();
 
             PERFORM set_config('request.jwt.claim.sub', v_one.id::text, true);
+            BEGIN
+              PERFORM public.attack_city_business(v_two_business, 'vandal');
+              RAISE EXCEPTION 'New-player protection was not enforced';
+            EXCEPTION WHEN OTHERS THEN
+              IF SQLERRM NOT LIKE '%24-hour new-player protection%' THEN
+                RAISE;
+              END IF;
+            END;
+
+            UPDATE public.city_players
+            SET created_at = now() - interval '2 days'
+            WHERE id = v_two.id;
+
             PERFORM public.attack_city_business(v_two_business, 'vandal');
+            UPDATE public.city_players
+            SET last_attack_at = now() - interval '2 minutes'
+            WHERE id = v_one.id;
+
+            BEGIN
+              PERFORM public.attack_city_business(v_two_business, 'fire');
+              RAISE EXCEPTION 'Per-business attack protection was not enforced';
+            EXCEPTION WHEN OTHERS THEN
+              IF SQLERRM NOT LIKE '%protected from further attacks%' THEN
+                RAISE;
+              END IF;
+            END;
+
             v_state := public.city_state();
             v_rankings := public.city_leaderboard();
 
