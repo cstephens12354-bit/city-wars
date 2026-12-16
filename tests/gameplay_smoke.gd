@@ -14,6 +14,14 @@ func _run_gameplay_tests() -> void:
 
 	assert(game.terrain_map.size() == 50, "City map must contain 50 rows.")
 	assert(game.terrain_map[0].size() == 50, "City map must contain 50 columns.")
+	assert(game.visual_textures.size() >= 8, "The isometric sprite assets should load.")
+	assert(game.visual_textures.has("supermarket"), "The supermarket sprite should be available.")
+	assert(game._district_for_cell(Vector2i(10, 10)) == "DOWNTOWN", "Downtown district boundaries should be stable.")
+	assert(game._location_multiplier(Vector2i(10, 10)) >= 1.25, "Downtown locations should receive their footfall bonus.")
+	game.camera_offset = Vector2(10000, 10000)
+	game._clamp_camera()
+	var max_pan := Vector2(maxf(0.0, 1600.0 * game.camera_zoom - game.get_viewport_rect().size.x * 0.5), maxf(0.0, 800.0 * game.camera_zoom - game.get_viewport_rect().size.y * 0.5))
+	assert(absf(game.camera_offset.x) <= max_pan.x and absf(game.camera_offset.y) <= max_pan.y, "Camera movement should stay inside the city bounds.")
 	assert(game._inside_map(Vector2i(0, 0)), "Top-left tile should be inside the map.")
 	assert(game._inside_map(Vector2i(49, 49)), "Bottom-right tile should be inside the map.")
 	assert(not game._inside_map(Vector2i(50, 50)), "Coordinates outside the city must be rejected.")
@@ -24,18 +32,20 @@ func _run_gameplay_tests() -> void:
 		var picked_cell: Vector2i = game._screen_to_cell(screen_position)
 		assert(picked_cell == cell, "Isometric tile projection must round-trip at tile centres.")
 
-	var build_cell := Vector2i(-1, -1)
+	var build_cells: Array[Vector2i] = []
 	for y in range(50):
 		for x in range(50):
 			var candidate := Vector2i(x, y)
 			if game._tile_kind(candidate) == "grass" and game._has_road_access(candidate) and game._business_at(candidate).is_empty() and game._rival_at(candidate).is_empty():
-				build_cell = candidate
-				break
-		if build_cell.x >= 0:
+				build_cells.append(candidate)
+				if build_cells.size() >= 2:
+					break
+		if build_cells.size() >= 2:
 			break
-	assert(build_cell.x >= 0, "The city must contain a free roadside building plot.")
+	assert(build_cells.size() >= 2, "The city must contain multiple free roadside building plots.")
+	var build_cell: Vector2i = build_cells[0]
 
-	game.wallet = 5000
+	game.wallet = 10000
 	game.selected_cell = build_cell
 	game.selected_build_type = "hot_dog"
 	var initial_wallet: int = game.wallet
@@ -43,6 +53,12 @@ func _run_gameplay_tests() -> void:
 	assert(game.businesses.size() == 1, "A valid build should create one business.")
 	assert(game.wallet < initial_wallet, "Building a business must deduct War Bucks.")
 	assert(game._income_per_minute() > 0, "An open business must generate income.")
+
+	game.selected_cell = build_cells[1]
+	game.selected_build_type = "supermarket"
+	game._attempt_build(build_cells[1])
+	assert(game.businesses.size() == 2, "A larger business type should also be constructible.")
+	assert(game._income_per_minute() > 0, "The expanded business catalogue should generate income.")
 
 	var created_business: Dictionary = game.businesses[0]
 	var earnings_before_upgrade: int = game._business_income(created_business)
