@@ -14,6 +14,11 @@ var user_id := ""
 var _http: HTTPRequest
 var _busy := false
 var _pending_operation := ""
+var _current_url := ""
+var _current_method := HTTPClient.METHOD_GET
+var _current_payload: Dictionary = {}
+var _retry_request: Dictionary = {}
+var _retrying_after_refresh := false
 
 
 func _ready() -> void:
@@ -112,6 +117,9 @@ func _send(operation: String, url: String, method: int, payload: Dictionary, req
 	if requires_auth:
 		headers.append("Authorization: Bearer " + access_token)
 	_pending_operation = operation
+	_current_url = url
+	_current_method = method
+	_current_payload = payload.duplicate(true)
 	_busy = true
 	var error := _http.request(url, headers, method, JSON.stringify(payload))
 	if error != OK:
@@ -131,7 +139,22 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 
 	var raw := body.get_string_from_utf8()
 	var parsed: Variant = JSON.parse_string(raw) if not raw.is_empty() else {}
+	if response_code == 401 and operation.begins_with("rpc:") and not refresh_token.is_empty():
+		_retry_request = {
+			"operation": operation,
+			"url": _current_url,
+			"method": _current_method,
+			"payload": _current_payload.duplicate(true)
+		}
+		_retrying_after_refresh = true
+		_send("auth:refresh", supabase_url + "/auth/v1/token?grant_type=refresh_token", HTTPClient.METHOD_POST, {"refresh_token": refresh_token}, false)
+		return
 	if response_code < 200 or response_code >= 300:
+		if operation == "auth:refresh":
+			access_token = ""
+			refresh_token = ""
+			user_id = ""
+			_save_config()
 		request_failed.emit(operation, _read_error_message(parsed, response_code))
 		return
 
@@ -150,6 +173,19 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 				request_failed.emit(operation, "Supabase did not return a valid session. Please sign in again.")
 				return
 			_save_config()
+
+	if operation == "auth:refresh" and _retrying_after_refresh:
+		var retry: Dictionary = _retry_request
+		_retry_request.clear()
+		_retrying_after_refresh = false
+		_send(
+			str(retry.get("operation", "")),
+			str(retry.get("url", "")),
+			int(retry.get("method", HTTPClient.METHOD_POST)),
+			retry.get("payload", {}),
+			true
+		)
+		return
 
 	request_succeeded.emit(operation, parsed)
 
