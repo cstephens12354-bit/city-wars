@@ -18,6 +18,7 @@ jobs:
   android-debug:
     name: Export Android debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -80,7 +81,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          godot --headless --path . --script res://tests/gameplay_smoke.gd 2>&1 | tee gameplay-tests.log
+          timeout 120s godot --headless --path . --script res://tests/gameplay_smoke.gd 2>&1 | tee gameplay-tests.log
           grep -q "CITY WARS GAMEPLAY TESTS PASSED" gameplay-tests.log
           ! grep -E "SCRIPT ERROR:|Parse Error:|ERROR: Failed to load script" gameplay-tests.log
 
