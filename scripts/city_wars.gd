@@ -19,6 +19,7 @@ var businesses: Array[Dictionary] = []
 var rival_businesses: Array[Dictionary] = []
 var heat: int = 0
 var last_attack_time: int = 0
+var last_heat_event_time: int = 0
 var ui_root: Control
 var wars_panel: PanelContainer
 var selected_cell := Vector2i(-1, -1)
@@ -157,6 +158,8 @@ func _create_interface() -> void:
 	_add_action_button(actions, "COFFEE\n250 WB", _select_build_mode.bind("coffee"))
 	_add_action_button(actions, "CORNER SHOP\n400 WB", _select_build_mode.bind("shop"))
 	_add_action_button(actions, "UPGRADE", _upgrade_selected_business)
+	_add_action_button(actions, "SECURITY", _protect_selected_business)
+	_add_action_button(actions, "INSURE", _insure_selected_business)
 	_add_action_button(actions, "WARS", _show_wars_menu)
 	_add_action_button(actions, "CANCEL", _cancel_build_mode)
 
@@ -267,6 +270,7 @@ func _add_action_button(parent: HBoxContainer, caption: String, action: Callable
 func _on_income_tick() -> void:
 	var earned := _settle_elapsed_income()
 	_tick_rival_effects()
+	_check_heat_consequences()
 	heat = maxi(0, heat - 2)
 	if earned > 0:
 		_set_status("Your businesses earned %d War Bucks." % earned)
@@ -553,6 +557,10 @@ func _draw() -> void:
 	for business in businesses:
 		var cell := Vector2i(int(business["x"]), int(business["y"]))
 		_draw_business(cell, str(business["type"]))
+		if int(business.get("closed_until", 0)) > int(Time.get_unix_time_from_system()):
+			var own_marker := _cell_to_screen(cell) + Vector2(0, -31 * camera_zoom)
+			draw_circle(own_marker, maxf(3.0, 4.0 * camera_zoom), Color("#E9B95D"))
+			draw_string(ThemeDB.fallback_font, own_marker + Vector2(7, -2), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(9, int(12 * camera_zoom)), Color("#FFFFFF"))
 
 	for rival in rival_businesses:
 		var rival_cell := Vector2i(int(rival["x"]), int(rival["y"]))
@@ -779,6 +787,7 @@ func _save_game() -> void:
 		"owned_tiles": owned_tiles.keys(),
 		"heat": heat,
 		"last_attack_time": last_attack_time,
+		"last_heat_event_time": last_heat_event_time,
 		"saved_at": now,
 		"last_income_tick": last_income_tick
 	}
@@ -825,6 +834,7 @@ func _load_game() -> void:
 			rival_businesses.append(rival_item)
 	heat = int(data.get("heat", 0))
 	last_attack_time = int(data.get("last_attack_time", 0))
+	last_heat_event_time = int(data.get("last_heat_event_time", 0))
 	owned_tiles.clear()
 	for key in data.get("owned_tiles", []):
 		owned_tiles[str(key)] = true
@@ -841,6 +851,8 @@ func _load_game() -> void:
 func _business_income(business: Dictionary) -> int:
 	var kind := str(business.get("type", ""))
 	if not BUSINESS_CATALOG.has(kind):
+		return 0
+	if int(business.get("closed_until", 0)) > int(Time.get_unix_time_from_system()):
 		return 0
 	var base := int(BUSINESS_CATALOG[kind]["income"])
 	var level := maxi(1, int(business.get("level", 1)))
@@ -1023,4 +1035,83 @@ func _tick_rival_effects() -> void:
 			rival_businesses[i]["price_until"] = 0
 		if int(rival_businesses[i].get("supply_until", 0)) <= now:
 			rival_businesses[i]["supply_until"] = 0
+
+
+
+func _protect_selected_business() -> void:
+	if not _inside_map(selected_cell):
+		_set_status("Select one of your businesses first.")
+		return
+	var business := _business_at(selected_cell)
+	if business.is_empty():
+		_set_status("Security can only be added to your own businesses.")
+		return
+	var level := int(business.get("security", 0))
+	if level >= 2:
+		_set_status("This business already has maximum security.")
+		return
+	var cost := 300 * (level + 1)
+	if wallet < cost:
+		_set_status("You need %d WB to upgrade security." % cost)
+		return
+	wallet -= cost
+	business["security"] = level + 1
+	_set_status("Security upgraded to level %d. This reduces disruption risk." % (level + 1))
+	_refresh_interface()
+	_save_game()
+
+
+func _insure_selected_business() -> void:
+	if not _inside_map(selected_cell):
+		_set_status("Select one of your businesses first.")
+		return
+	var business := _business_at(selected_cell)
+	if business.is_empty():
+		_set_status("Insurance can only be added to your own businesses.")
+		return
+	if bool(business.get("insured", false)):
+		_set_status("This business is already insured.")
+		return
+	if wallet < 350:
+		_set_status("You need 350 WB for business insurance.")
+		return
+	wallet -= 350
+	business["insured"] = true
+	_set_status("Business insured. The policy will cover one police disruption.")
+	_refresh_interface()
+	_save_game()
+
+
+func _check_heat_consequences() -> void:
+	if heat < 70 or businesses.is_empty():
+		return
+	var now := int(Time.get_unix_time_from_system())
+	if now - last_heat_event_time < 600:
+		return
+	var target_index := randi_range(0, businesses.size() - 1)
+	var target: Dictionary = businesses[target_index]
+	var security := int(target.get("security", 0))
+	var risk := maxi(5, heat - 50 - security * 22)
+	last_heat_event_time = now
+	if randi_range(1, 100) > risk:
+		return
+
+	if security >= 2:
+		_set_status("Police investigation detected, but your security team prevented disruption.")
+		_save_game()
+		return
+
+	var business_name := str(BUSINESS_CATALOG[target["type"]]["name"])
+	if bool(target.get("insured", false)):
+		target["insured"] = false
+		target["closed_until"] = now + 60
+		wallet -= mini(wallet, 40)
+		_set_status("Police disrupted %s. Insurance covered most of the loss." % business_name)
+	else:
+		target["closed_until"] = now + 180
+		wallet -= mini(wallet, 120)
+		_set_status("Police raided %s. It is closed briefly and you paid a 120 WB fine." % business_name)
+	_refresh_interface()
+	queue_redraw()
+	_save_game()
 
