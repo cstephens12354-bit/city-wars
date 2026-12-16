@@ -34,6 +34,7 @@ var mouse_is_dragging := false
 
 var income_timer: Timer
 var save_timer: Timer
+var last_income_tick: int = 0
 
 
 func _ready() -> void:
@@ -47,6 +48,14 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+		_settle_elapsed_income()
+		_save_game()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		var earned := _settle_elapsed_income()
+		if earned > 0:
+			_set_status("Welcome back! Your businesses earned %d WB while you were away." % earned)
+		_refresh_interface()
+		queue_redraw()
 		_save_game()
 
 
@@ -242,12 +251,33 @@ func _add_action_button(parent: HBoxContainer, caption: String, action: Callable
 
 
 func _on_income_tick() -> void:
-	var earned := _income_per_minute()
+	var earned := _settle_elapsed_income()
 	if earned > 0:
-		wallet += earned
 		_set_status("Your businesses earned %d War Bucks." % earned)
 	_refresh_interface()
 	_save_game()
+
+
+func _settle_elapsed_income() -> int:
+	var now := int(Time.get_unix_time_from_system())
+	if last_income_tick <= 0:
+		last_income_tick = now
+		return 0
+
+	var elapsed_seconds := maxi(0, now - last_income_tick)
+	if elapsed_seconds <= 0:
+		return 0
+
+	var credited_seconds := mini(elapsed_seconds, OFFLINE_CAP_MINUTES * 60)
+	var credited_minutes := int(credited_seconds / 60)
+	if elapsed_seconds > OFFLINE_CAP_MINUTES * 60:
+		last_income_tick = now
+	else:
+		last_income_tick += credited_minutes * 60
+
+	var earned := _income_per_minute() * credited_minutes
+	wallet += earned
+	return earned
 
 
 func _income_per_minute() -> int:
@@ -603,7 +633,8 @@ func _save_game() -> void:
 		"wallet": wallet,
 		"businesses": businesses,
 		"owned_tiles": owned_tiles.keys(),
-		"saved_at": now
+		"saved_at": now,
+		"last_income_tick": last_income_tick
 	}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
@@ -615,6 +646,7 @@ func _save_game() -> void:
 
 func _load_game() -> void:
 	var now := int(Time.get_unix_time_from_system())
+	last_income_tick = now
 	if not FileAccess.file_exists(SAVE_PATH):
 		owned_tiles[_cell_key(Vector2i(24, 24))] = true
 		return
@@ -642,9 +674,7 @@ func _load_game() -> void:
 	if owned_tiles.is_empty() and businesses.is_empty():
 		owned_tiles[_cell_key(Vector2i(24, 24))] = true
 
-	var previous_save := int(data.get("saved_at", now))
-	var elapsed_minutes := clampi(int((now - previous_save) / 60), 0, OFFLINE_CAP_MINUTES)
-	var offline_income := _income_per_minute() * elapsed_minutes
+	last_income_tick = int(data.get("last_income_tick", data.get("saved_at", now)))
+	var offline_income := _settle_elapsed_income()
 	if offline_income > 0:
-		wallet += offline_income
 		call_deferred("_set_status", "Welcome back! Your businesses earned %d WB while you were away." % offline_income)
