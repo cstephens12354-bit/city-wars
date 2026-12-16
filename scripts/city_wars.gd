@@ -27,6 +27,8 @@ var online_status_label: Label
 var network_inputs: Dictionary = {}
 var online_mode := false
 var remote_refresh_timer: Timer
+var news_panel: PanelContainer
+var activity_events: Array[Dictionary] = []
 var selected_cell := Vector2i(-1, -1)
 var selected_build_type := ""
 var camera_offset := Vector2(0, -12)
@@ -186,6 +188,7 @@ func _create_interface() -> void:
 	_add_action_button(actions, "INSURE", _insure_selected_business)
 	_add_action_button(actions, "WARS", _show_wars_menu)
 	_add_action_button(actions, "ONLINE", _show_online_menu)
+	_add_action_button(actions, "NEWS", _show_news_menu)
 	_add_action_button(actions, "CANCEL", _cancel_build_mode)
 
 	var zoom_controls := VBoxContainer.new()
@@ -408,6 +411,7 @@ func _buy_selected_plot() -> void:
 	wallet -= LAND_COST
 	owned_tiles[_cell_key(selected_cell)] = true
 	_set_status("Plot purchased. Choose a business to build here.")
+	_push_local_event("land", "You purchased a new plot of land.")
 	_refresh_interface()
 	queue_redraw()
 	_save_game()
@@ -477,6 +481,7 @@ func _attempt_build(cell: Vector2i) -> void:
 	var name: String = str(data["name"])
 	selected_build_type = ""
 	_set_status("%s is open for business! It earns %d WB/min." % [name, data["income"]])
+	_push_local_event("business", "You opened a %s." % name)
 	_refresh_interface()
 	queue_redraw()
 	_save_game()
@@ -955,6 +960,7 @@ func _upgrade_selected_business() -> void:
 	wallet -= cost
 	business["level"] = level + 1
 	_set_status("%s upgraded to level %d. Earnings increased by 25%%." % [BUSINESS_CATALOG[kind]["name"], level + 1])
+	_push_local_event("upgrade", "%s reached level %d." % [BUSINESS_CATALOG[kind]["name"], level + 1])
 	_refresh_interface()
 	queue_redraw()
 	_save_game()
@@ -1066,16 +1072,20 @@ func _launch_attack(attack_type: String) -> void:
 		"fire":
 			rival_businesses[rival_index]["closed_until"] = now + duration
 			_set_status("Fire Bomb hit %s. Operations suspended temporarily." % rival_businesses[rival_index]["owner"])
+			_push_local_event("attack", "You used a Fire Bomb against %s." % rival_businesses[rival_index]["owner"])
 		"vandal":
 			rival_businesses[rival_index]["reputation"] = maxi(20, int(rival_businesses[rival_index].get("reputation", 75)) - 15)
 			rival_businesses[rival_index]["reputation_until"] = now + duration
 			_set_status("Vandalism damaged the rival's reputation.")
+			_push_local_event("attack", "You vandalised a rival business.")
 		"price":
 			rival_businesses[rival_index]["price_until"] = now + duration
 			_set_status("Price war launched. Rival margins are reduced temporarily.")
+			_push_local_event("attack", "You started a price war against a rival.")
 		"supply":
 			rival_businesses[rival_index]["supply_until"] = now + duration
 			_set_status("Supply disruption launched against the rival.")
+			_push_local_event("attack", "You disrupted a rival's supplies.")
 	_close_wars_menu()
 	_refresh_interface()
 	queue_redraw()
@@ -1124,6 +1134,7 @@ func _protect_selected_business() -> void:
 	wallet -= cost
 	business["security"] = level + 1
 	_set_status("Security upgraded to level %d. This reduces disruption risk." % (level + 1))
+	_push_local_event("defence", "You improved security at a business.")
 	_refresh_interface()
 	_save_game()
 
@@ -1153,6 +1164,7 @@ func _insure_selected_business() -> void:
 	wallet -= 350
 	business["insured"] = true
 	_set_status("Business insured. The policy will cover one police disruption.")
+	_push_local_event("defence", "You insured a business.")
 	_refresh_interface()
 	_save_game()
 
@@ -1419,3 +1431,88 @@ func _apply_remote_state(data: Variant) -> void:
 	_refresh_interface()
 	queue_redraw()
 	_save_game()
+
+
+func _push_local_event(event_type: String, message: String) -> void:
+	activity_events.push_front({
+		"event_type": event_type,
+		"message": message,
+		"actor": "You",
+		"created_at": int(Time.get_unix_time_from_system())
+	})
+	while activity_events.size() > 40:
+		activity_events.pop_back()
+	if is_instance_valid(news_panel):
+		_refresh_news_panel()
+
+
+func _show_news_menu() -> void:
+	if is_instance_valid(news_panel):
+		news_panel.queue_free()
+		news_panel = null
+	news_panel = PanelContainer.new()
+	news_panel.anchor_left = 0.5
+	news_panel.anchor_right = 0.5
+	news_panel.anchor_top = 0.5
+	news_panel.anchor_bottom = 0.5
+	news_panel.offset_left = -230
+	news_panel.offset_right = 230
+	news_panel.offset_top = -220
+	news_panel.offset_bottom = 220
+	ui_root.add_child(news_panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	news_panel.add_child(outer)
+	outer.add_child(_make_label("CITY NEWS", 22, Color("#F4D36B")))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
+	var close := Button.new()
+	close.text = "CLOSE"
+	close.custom_minimum_size.y = 42
+	close.pressed.connect(_close_news_menu)
+	outer.add_child(close)
+	_refresh_news_panel(list)
+
+
+func _refresh_news_panel(target: VBoxContainer = null) -> void:
+	if not is_instance_valid(news_panel):
+		return
+	if target == null:
+		var scrolls := news_panel.find_children("*", "ScrollContainer", true, false)
+		if scrolls.is_empty():
+			return
+		var lists := scrolls[0].find_children("*", "VBoxContainer", true, false)
+		if lists.is_empty():
+			return
+		target = lists[0]
+	for child in target.get_children():
+		target.remove_child(child)
+		child.queue_free()
+	if activity_events.is_empty():
+		var empty := _make_label("No city activity yet. Build a business or start a rivalry.", 14, Color("#D8E4E6"))
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		target.add_child(empty)
+		return
+	for event in activity_events.slice(0, 25):
+		var actor := str(event.get("actor", "City"))
+		var message := str(event.get("message", ""))
+		var row := PanelContainer.new()
+		var line := VBoxContainer.new()
+		line.add_child(_make_label(actor, 12, Color("#F4D36B")))
+		var body := _make_label(message, 14, Color("#FFFFFF"))
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.add_child(body)
+		row.add_child(line)
+		target.add_child(row)
+
+
+func _close_news_menu() -> void:
+	if is_instance_valid(news_panel):
+		news_panel.queue_free()
+		news_panel = null
+
