@@ -14,6 +14,7 @@ const BUSINESS_CATALOG := {
 }
 
 var terrain_map: Array = []
+var visual_textures: Dictionary = {}
 var wallet: int = 500
 var owned_tiles: Dictionary = {}
 var businesses: Array[Dictionary] = []
@@ -57,6 +58,7 @@ var last_income_tick: int = 0
 func _ready() -> void:
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_generate_terrain()
+	_load_visual_assets()
 	_load_game()
 	_seed_rivals()
 	var supabase: Variant = get_node_or_null("/root/Supabase")
@@ -81,6 +83,24 @@ func _generate_terrain() -> void:
 		for x in range(GRID_SIZE):
 			row.append(_compute_tile_kind(Vector2i(x, y)))
 		terrain_map.append(row)
+
+
+func _load_visual_assets() -> void:
+	var paths := {
+		"hot_dog": "res://assets/sprites/hot_dog_stand.svg",
+		"coffee": "res://assets/sprites/coffee_cart.svg",
+		"shop": "res://assets/sprites/corner_shop.svg",
+		"tree": "res://assets/sprites/tree.svg",
+		"bridge": "res://assets/sprites/bridge.svg",
+		"pond": "res://assets/sprites/pond.svg",
+		"bench": "res://assets/sprites/bench.svg",
+		"fountain": "res://assets/sprites/fountain.svg"
+	}
+	visual_textures.clear()
+	for key in paths.keys():
+		var texture = load(str(paths[key]))
+		if texture is Texture2D:
+			visual_textures[str(key)] = texture
 
 
 func _notification(what: int) -> void:
@@ -618,18 +638,28 @@ func _draw() -> void:
 			match kind:
 				"road":
 					_draw_road_details(cell, centre)
-				"bridge":
-					_draw_bridge(centre)
 				"water":
 					_draw_water(centre)
 				"park":
 					_draw_park(centre, cell)
 				"path":
 					_draw_park_path(centre)
-				"tree":
-					_draw_tree(centre)
 			if _is_owned(cell) and _business_at(cell).is_empty():
 				draw_polyline(_closed_polygon(points), Color("#D7EFA4"), maxf(1.5, 2.0 * camera_zoom), true)
+
+	for y in range(GRID_SIZE):
+		for x in range(GRID_SIZE):
+			var prop_cell := Vector2i(x, y)
+			var prop_centre := _cell_to_screen(prop_cell)
+			match _tile_kind(prop_cell):
+				"tree":
+					_draw_tree(prop_centre)
+				"bridge":
+					_draw_bridge(prop_centre)
+
+	_draw_world_sprite("pond", Vector2i(10, 35), Vector2(150, 128))
+	_draw_world_sprite("bench", Vector2i(28, 31), Vector2(88, 90))
+	_draw_world_sprite("fountain", Vector2i(33, 35), Vector2(112, 116))
 
 	for business in businesses:
 		var cell := Vector2i(int(business["x"]), int(business["y"]))
@@ -693,7 +723,22 @@ func _tile_colour(cell: Vector2i) -> Color:
 			return shades[variation]
 
 
+func _draw_world_sprite(key: String, cell: Vector2i, base_size: Vector2) -> void:
+	if not visual_textures.has(key):
+		return
+	var texture: Texture2D = visual_textures[key]
+	var size := base_size * camera_zoom
+	var centre := _cell_to_screen(cell)
+	var destination := Rect2(centre + Vector2(-size.x * 0.5, -size.y * 0.92), size)
+	draw_texture_rect(texture, destination, false)
+
+
 func _draw_tree(centre: Vector2) -> void:
+	if visual_textures.has("tree"):
+		var texture: Texture2D = visual_textures["tree"]
+		var size := Vector2(104, 112) * camera_zoom
+		draw_texture_rect(texture, Rect2(centre + Vector2(-size.x * 0.5, -size.y * 0.92), size), false)
+		return
 	var z := camera_zoom
 	draw_colored_polygon(PackedVector2Array([centre + Vector2(-9, 0) * z, centre + Vector2(0, -5) * z, centre + Vector2(9, 0) * z, centre + Vector2(0, 5) * z]), Color("#647B50"))
 	draw_rect(Rect2(centre + Vector2(-2, -4) * z, Vector2(4, 12) * z), Color("#76543A"))
@@ -716,6 +761,11 @@ func _draw_road_details(cell: Vector2i, centre: Vector2) -> void:
 
 
 func _draw_bridge(centre: Vector2) -> void:
+	if visual_textures.has("bridge"):
+		var texture: Texture2D = visual_textures["bridge"]
+		var size := Vector2(160, 120) * camera_zoom
+		draw_texture_rect(texture, Rect2(centre + Vector2(-size.x * 0.5, -size.y * 0.90), size), false)
+		return
 	var z := camera_zoom
 	draw_line(centre + Vector2(-19, -9) * z, centre + Vector2(19, 9) * z, Color("#D8C6A1"), maxf(2.0, 3.0 * z), true)
 	draw_line(centre + Vector2(-17, -13) * z, centre + Vector2(17, 5) * z, Color("#725C46"), maxf(1.0, 1.5 * z), true)
@@ -746,6 +796,14 @@ func _draw_business(cell: Vector2i, kind: String) -> void:
 		return
 	var centre := _cell_to_screen(cell)
 	var z := camera_zoom
+	if visual_textures.has(kind):
+		var texture: Texture2D = visual_textures[kind]
+		var sprite_size := Vector2(144, 148) * z
+		var own_business := _business_at(cell)
+		if not own_business.is_empty():
+			sprite_size.y += float(maxi(1, int(own_business.get("level", 1))) - 1) * 6.0 * z
+		draw_texture_rect(texture, Rect2(centre + Vector2(-sprite_size.x * 0.5, -sprite_size.y * 0.92), sprite_size), false)
+		return
 	var data: Dictionary = BUSINESS_CATALOG[kind]
 	var w := 19.0 * z
 	var ground := PackedVector2Array([
