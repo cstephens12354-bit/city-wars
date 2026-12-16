@@ -11,6 +11,7 @@ create table if not exists public.city_players (
   last_income_at timestamptz not null default now(),
   last_heat_decay_at timestamptz not null default now(),
   last_attack_at timestamptz,
+  last_police_at timestamptz,
   starter_x integer,
   starter_y integer,
   created_at timestamptz not null default now()
@@ -235,6 +236,9 @@ declare
   v_income bigint;
   v_earned bigint;
   v_heat_minutes integer;
+  v_target public.city_businesses;
+  v_risk integer;
+  v_fine integer;
 begin
   if v_uid is null then raise exception 'Authentication required'; end if;
 
@@ -271,6 +275,55 @@ begin
   if v_earned > 0 then
     insert into public.city_transactions(player_id, amount, reason)
     values (v_uid, v_earned, 'Business earnings');
+  end if;
+
+  -- Heat creates a periodic police risk, but upgraded security and insurance soften it.
+  if v_player.heat >= 70
+     and (v_player.last_police_at is null or v_player.last_police_at <= now() - interval '10 minutes') then
+    select * into v_target
+    from public.city_businesses
+    where owner_id = v_uid
+    order by random()
+    limit 1
+    for update;
+
+    update public.city_players set last_police_at = now() where id = v_uid;
+
+    if found and random() * 100 < greatest(5, v_player.heat - 50 - (v_target.security * 22)) then
+      if v_target.security >= 2 then
+        insert into public.city_events(actor_id, event_type, message)
+        values (null, 'police', 'A police inspection was deterred by upgraded business security');
+      else
+        if v_target.insured then
+          v_fine := 40;
+          update public.city_businesses
+          set insured = false, closed_until = now() + interval '1 minute'
+          where id = v_target.id;
+          insert into public.city_events(actor_id, event_type, message)
+          values (null, 'police', 'Police disrupted an insured business; insurance reduced the loss');
+        else
+          v_fine := 120;
+          update public.city_businesses
+          set closed_until = now() + interval '3 minutes'
+          where id = v_target.id;
+          insert into public.city_events(actor_id, event_type, message)
+          values (null, 'police', 'Police raided a business following repeated sabotage activity');
+        end if;
+
+        v_fine := least(v_player.war_bucks, v_fine);
+        update public.city_players
+        set war_bucks = war_bucks - v_fine
+        where id = v_uid
+        returning * into v_player;
+
+        if v_fine > 0 then
+          insert into public.city_transactions(player_id, amount, reason)
+          values (v_uid, -v_fine, 'Police fine');
+        end if;
+      end if;
+    end if;
+
+    select * into v_player from public.city_players where id = v_uid;
   end if;
 
   return jsonb_build_object(
