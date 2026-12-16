@@ -344,6 +344,11 @@ func _income_per_minute() -> int:
 func _refresh_interface() -> void:
 	if is_instance_valid(wallet_label):
 		wallet_label.text = "%s WB" % _format_number(wallet)
+	if is_instance_valid(district_label):
+		if _inside_map(selected_cell):
+			district_label.text = "%s DISTRICT" % _district_for_cell(selected_cell)
+		else:
+			district_label.text = "CITY OVERVIEW · 6 DISTRICTS"
 	if is_instance_valid(income_label):
 		income_label.text = "+%s WB / MIN" % _format_number(_income_per_minute())
 	if is_instance_valid(heat_label):
@@ -355,7 +360,7 @@ func _refresh_interface() -> void:
 			var rival := _rival_at(selected_cell)
 			if not business.is_empty():
 				var level := int(business.get("level", 1))
-				selected_label.text = "%s  ·  Level %d  ·  %s WB/min" % [str(BUSINESS_CATALOG[business["type"]]["name"]), level, str(_business_income(business))]
+				selected_label.text = "%s  ·  Level %d  ·  %s WB/min  ·  %s" % [str(BUSINESS_CATALOG[business["type"]]["name"]), level, str(_business_income(business)), _district_for_cell(selected_cell)]
 			elif not rival.is_empty():
 				selected_label.text = "%s · Rival business · Select WARS to attack" % str(rival.get("owner", "Rival"))
 			elif _is_owned(selected_cell):
@@ -911,7 +916,37 @@ func _business_income(business: Dictionary) -> int:
 		return 0
 	var base := int(BUSINESS_CATALOG[kind]["income"])
 	var level := maxi(1, int(business.get("level", 1)))
-	return int(round(float(base) * (1.0 + float(level - 1) * 0.25)))
+	var cell := Vector2i(int(business.get("x", 24)), int(business.get("y", 24)))
+	return int(round(float(base) * (1.0 + float(level - 1) * 0.25) * _location_multiplier(cell)))
+
+
+func _location_multiplier(cell: Vector2i) -> float:
+	var multiplier := 1.0
+	if cell.x <= 15 and cell.y <= 18:
+		multiplier = 1.25
+	elif cell.x >= 36:
+		multiplier = 1.20
+	elif cell.x >= 25 and cell.y >= 20:
+		multiplier = 1.12
+
+	for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var neighbour := cell + offset
+		if _inside_map(neighbour) and _tile_kind(neighbour) in ["park", "shore"]:
+			multiplier += 0.05
+			break
+	return multiplier
+
+
+func _district_for_cell(cell: Vector2i) -> String:
+	if cell.x <= 15 and cell.y <= 18:
+		return "DOWNTOWN"
+	if cell.x >= 36:
+		return "WATERFRONT"
+	if cell.x >= 25 and cell.y >= 20:
+		return "INDUSTRIAL"
+	if cell.x >= 20 and cell.x <= 35 and cell.y < 20:
+		return "SHOPPING QUARTER"
+	return "RESIDENTIAL"
 
 
 func _seed_rivals() -> void:
