@@ -150,6 +150,27 @@ begin
   v_income := public.city_base_income(p_business.business_type)
     * (1 + (greatest(1, p_business.level) - 1) * 0.25);
 
+  if p_business.x <= 15 and p_business.y <= 18 then
+    v_income := v_income * 1.25;
+  elsif p_business.x >= 36 then
+    v_income := v_income * 1.20;
+  elsif p_business.x >= 25 and p_business.y >= 20 then
+    v_income := v_income * 1.12;
+  end if;
+
+  if exists (
+    select 1 from public.city_tiles t
+    where t.terrain in ('park', 'shore')
+      and (
+        (t.x = p_business.x + 1 and t.y = p_business.y)
+        or (t.x = p_business.x - 1 and t.y = p_business.y)
+        or (t.x = p_business.x and t.y = p_business.y + 1)
+        or (t.x = p_business.x and t.y = p_business.y - 1)
+      )
+  ) then
+    v_income := v_income * 1.05;
+  end if;
+
   if p_business.effect_until is not null and p_business.effect_until > now()
      and p_business.effect_type in ('price', 'supply') then
     v_income := v_income * 0.75;
