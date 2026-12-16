@@ -12,6 +12,9 @@ window/size/window_height_override=720
 window/handheld/orientation=1
 window/stretch/mode="canvas_items"
 
+[autoload]
+Supabase="*res://scripts/supabase_client.gd"
+
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
