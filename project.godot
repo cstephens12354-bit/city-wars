@@ -2,7 +2,7 @@
 config/name="City Wars"
 config/description="Android-first isometric business empire strategy prototype"
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.3", "GL Compatibility")
+config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]
 window/size/viewport_width=1280
