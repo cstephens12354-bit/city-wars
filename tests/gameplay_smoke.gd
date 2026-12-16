@@ -17,7 +17,6 @@ func _initialize() -> void:
 func _run_gameplay_tests() -> void:
 	var game = CITY_SCRIPT.new()
 	root.add_child(game)
-	await process_frame
 
 	_check(game.terrain_map.size() == 50, "City map must contain 50 rows.")
 	assert(game.terrain_map[0].size() == 50, "City map must contain 50 columns.")
