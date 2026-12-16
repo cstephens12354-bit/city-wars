@@ -839,7 +839,8 @@ func _save_game() -> void:
 		"last_attack_time": last_attack_time,
 		"last_heat_event_time": last_heat_event_time,
 		"saved_at": now,
-		"last_income_tick": last_income_tick
+		"last_income_tick": last_income_tick,
+		"activity_events": activity_events
 	}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
@@ -885,6 +886,10 @@ func _load_game() -> void:
 	heat = int(data.get("heat", 0))
 	last_attack_time = int(data.get("last_attack_time", 0))
 	last_heat_event_time = int(data.get("last_heat_event_time", 0))
+	activity_events.clear()
+	for event_item in data.get("activity_events", []):
+		if event_item is Dictionary:
+			activity_events.append(event_item)
 	owned_tiles.clear()
 	for key in data.get("owned_tiles", []):
 		owned_tiles[str(key)] = true
@@ -948,7 +953,10 @@ func _upgrade_selected_business() -> void:
 		return
 	var level := maxi(1, int(business.get("level", 1)))
 	var kind := str(business.get("type", ""))
-	var cost := int(BUSINESS_CATALOG[kind]["cost"]) * level
+	if level >= 10:
+		_set_status("This business has reached the maximum upgrade level.")
+		return
+	var cost := int(BUSINESS_CATALOG[kind]["income"]) * 75 * level
 	if online_mode:
 		if not business.has("id"):
 			_set_status("This business is not linked to your online account.")
@@ -1188,6 +1196,7 @@ func _check_heat_consequences() -> void:
 
 	if security >= 2:
 		_set_status("Police investigation detected, but your security team prevented disruption.")
+		_push_local_event("police", "Police investigated a business, but security prevented disruption.")
 		_save_game()
 		return
 
@@ -1197,10 +1206,13 @@ func _check_heat_consequences() -> void:
 		target["closed_until"] = now + 60
 		wallet -= mini(wallet, 40)
 		_set_status("Police disrupted %s. Insurance covered most of the loss." % business_name)
+		_push_local_event("police", "Police disrupted %s; insurance reduced the damage." % business_name)
 	else:
 		target["closed_until"] = now + 180
-		wallet -= mini(wallet, 120)
-		_set_status("Police raided %s. It is closed briefly and you paid a 120 WB fine." % business_name)
+		var fine := mini(wallet, 120)
+		wallet -= fine
+		_set_status("Police raided %s. It is closed briefly and you paid a %d WB fine." % [business_name, fine])
+		_push_local_event("police", "Police raided %s. You paid a %d WB fine." % [business_name, fine])
 	_refresh_interface()
 	queue_redraw()
 	_save_game()
