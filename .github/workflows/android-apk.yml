@@ -246,6 +246,9 @@ jobs:
             IF jsonb_array_length(v_state -> 'other_businesses') <> 1 THEN
               RAISE EXCEPTION 'city_state must return rival businesses';
             END IF;
+            IF jsonb_array_length(v_state -> 'other_tiles') <> 1 THEN
+              RAISE EXCEPTION 'city_state must return rival-owned plots';
+            END IF;
             IF jsonb_array_length(v_state -> 'events') < 4 THEN
               RAISE EXCEPTION 'Shared city event feed should record game actions';
             END IF;
