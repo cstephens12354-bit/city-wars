@@ -472,16 +472,34 @@ func _cell_description(cell: Vector2i) -> String:
 	return "Tile %d, %d · %s" % [cell.x + 1, cell.y + 1, _tile_kind(cell).replace("_", " ").capitalize()]
 
 
+func _is_water_base(cell: Vector2i) -> bool:
+	if abs(cell.x - 10) <= 2 and abs(cell.y - 35) <= 2 and (abs(cell.x - 10) + abs(cell.y - 35) <= 4):
+		return true
+	var river_x := 39 + roundi(sin(float(cell.y) * 0.22) * 2.0)
+	return cell.x == river_x and cell.y not in [8, 18, 28, 38]
+
+
 func _tile_kind(cell: Vector2i) -> String:
 	if abs(cell.x - 10) <= 2 and abs(cell.y - 35) <= 2 and (abs(cell.x - 10) + abs(cell.y - 35) <= 4):
 		return "water"
 
 	var river_x := 39 + roundi(sin(float(cell.y) * 0.22) * 2.0)
-	if cell.x == river_x and cell.y not in [8, 18, 28, 38]:
+	if cell.x == river_x:
+		if cell.y in [8, 18, 28, 38]:
+			return "bridge"
 		return "water"
 
 	if cell.x in [5, 15, 25, 35, 45] or cell.y in [8, 18, 28, 38]:
 		return "road"
+
+	if cell.x >= 27 and cell.x <= 34 and cell.y >= 30 and cell.y <= 36:
+		if cell.x in [30, 31] or cell.y == 33:
+			return "path"
+		return "park"
+
+	for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if _is_water_base(cell + offset):
+			return "shore"
 
 	if (cell.x * 13 + cell.y * 17) % 31 == 0 or (cell.x * 7 + cell.y * 19) % 43 == 0:
 		return "tree"
@@ -512,13 +530,25 @@ func _draw() -> void:
 			var cell := Vector2i(x, y)
 			var centre := _cell_to_screen(cell)
 			var points := _tile_polygon(centre)
+			var kind := _tile_kind(cell)
 			draw_colored_polygon(points, _tile_colour(cell))
 			if camera_zoom >= 0.48:
 				draw_polyline(_closed_polygon(points), Color(0.10, 0.20, 0.20, 0.22), maxf(0.7, camera_zoom), true)
+			match kind:
+				"road":
+					_draw_road_details(cell, centre)
+				"bridge":
+					_draw_bridge(centre)
+				"water":
+					_draw_water(centre)
+				"park":
+					_draw_park(centre, cell)
+				"path":
+					_draw_park_path(centre)
+				"tree":
+					_draw_tree(centre)
 			if _is_owned(cell) and _business_at(cell).is_empty():
 				draw_polyline(_closed_polygon(points), Color("#D7EFA4"), maxf(1.5, 2.0 * camera_zoom), true)
-			if _tile_kind(cell) == "tree":
-				_draw_tree(centre)
 
 	for business in businesses:
 		var cell := Vector2i(int(business["x"]), int(business["y"]))
@@ -559,11 +589,19 @@ func _closed_polygon(points: PackedVector2Array) -> PackedVector2Array:
 func _tile_colour(cell: Vector2i) -> Color:
 	match _tile_kind(cell):
 		"road":
-			return Color("#657276")
+			return Color("#536168")
+		"bridge":
+			return Color("#8B7354")
 		"water":
-			return Color("#4B9BAE")
+			return Color("#438DA8")
+		"shore":
+			return Color("#B8B083")
 		"tree":
 			return Color("#668A61")
+		"park":
+			return Color("#75A36B")
+		"path":
+			return Color("#C3B28B")
 		_:
 			var variation := (cell.x * 7 + cell.y * 11) % 5
 			var shades := [Color("#83A96F"), Color("#89AE73"), Color("#7EA36B"), Color("#8BB276"), Color("#85A96E")]
@@ -572,10 +610,50 @@ func _tile_colour(cell: Vector2i) -> Color:
 
 func _draw_tree(centre: Vector2) -> void:
 	var z := camera_zoom
-	draw_rect(Rect2(centre + Vector2(-2, -3) * z, Vector2(4, 10) * z), Color("#72533A"))
-	draw_circle(centre + Vector2(0, -11) * z, 8.5 * z, Color("#315E45"))
-	draw_circle(centre + Vector2(-4, -13) * z, 5.5 * z, Color("#477A50"))
-	draw_circle(centre + Vector2(4, -15) * z, 5.0 * z, Color("#5C8955"))
+	draw_polygon(PackedVector2Array([centre + Vector2(-9, 0) * z, centre + Vector2(0, -5) * z, centre + Vector2(9, 0) * z, centre + Vector2(0, 5) * z]), PackedColorArray([Color("#647B50")]))
+	draw_rect(Rect2(centre + Vector2(-2, -4) * z, Vector2(4, 12) * z), Color("#76543A"))
+	draw_circle(centre + Vector2(0, -13) * z, 10.0 * z, Color("#315E45"))
+	draw_circle(centre + Vector2(-5, -16) * z, 6.5 * z, Color("#477A50"))
+	draw_circle(centre + Vector2(5, -18) * z, 6.0 * z, Color("#5C8955"))
+	draw_circle(centre + Vector2(-1, -20) * z, 4.0 * z, Color("#6D9B5B"))
+
+
+func _draw_road_details(cell: Vector2i, centre: Vector2) -> void:
+	var z := camera_zoom
+	var axis_x := _tile_kind(cell + Vector2i(1, 0)) == "road" or _tile_kind(cell + Vector2i(-1, 0)) == "road"
+	var axis_y := _tile_kind(cell + Vector2i(0, 1)) == "road" or _tile_kind(cell + Vector2i(0, -1)) == "road"
+	if axis_x:
+		draw_line(centre + Vector2(-9, -4.5) * z, centre + Vector2(9, 4.5) * z, Color("#D6CDA8"), maxf(1.0, 1.5 * z), true)
+	if axis_y:
+		draw_line(centre + Vector2(9, -4.5) * z, centre + Vector2(-9, 4.5) * z, Color("#D6CDA8"), maxf(1.0, 1.5 * z), true)
+	if axis_x and axis_y:
+		draw_circle(centre, maxf(1.0, 2.0 * z), Color("#E7D9A9"))
+
+
+func _draw_bridge(centre: Vector2) -> void:
+	var z := camera_zoom
+	draw_line(centre + Vector2(-19, -9) * z, centre + Vector2(19, 9) * z, Color("#D8C6A1"), maxf(2.0, 3.0 * z), true)
+	draw_line(centre + Vector2(-17, -13) * z, centre + Vector2(17, 5) * z, Color("#725C46"), maxf(1.0, 1.5 * z), true)
+	draw_line(centre + Vector2(-17, -5) * z, centre + Vector2(17, 13) * z, Color("#725C46"), maxf(1.0, 1.5 * z), true)
+
+
+func _draw_water(centre: Vector2) -> void:
+	var z := camera_zoom
+	draw_line(centre + Vector2(-9, -3) * z, centre + Vector2(-1, -3) * z, Color("#A9DCE2"), maxf(1.0, 1.4 * z), true)
+	draw_line(centre + Vector2(2, 4) * z, centre + Vector2(10, 4) * z, Color("#8DC7D5"), maxf(1.0, 1.3 * z), true)
+
+
+func _draw_park(centre: Vector2, cell: Vector2i) -> void:
+	var z := camera_zoom
+	if (cell.x + cell.y) % 4 == 0:
+		draw_circle(centre + Vector2(-7, -3) * z, maxf(1.0, 1.8 * z), Color("#F1D47B"))
+	if (cell.x * 3 + cell.y) % 5 == 0:
+		draw_circle(centre + Vector2(7, 2) * z, maxf(1.0, 1.5 * z), Color("#D5E5A0"))
+
+
+func _draw_park_path(centre: Vector2) -> void:
+	var z := camera_zoom
+	draw_line(centre + Vector2(-9, 0) * z, centre + Vector2(9, 0) * z, Color("#D8C79F"), maxf(1.0, 2.0 * z), true)
 
 
 func _draw_business(cell: Vector2i, kind: String) -> void:
@@ -584,7 +662,7 @@ func _draw_business(cell: Vector2i, kind: String) -> void:
 	var centre := _cell_to_screen(cell)
 	var z := camera_zoom
 	var data: Dictionary = BUSINESS_CATALOG[kind]
-	var w := 16.0 * z
+	var w := 19.0 * z
 	var ground := PackedVector2Array([
 		centre + Vector2(0, 3) * z,
 		centre + Vector2(w, -5) * z,
@@ -593,21 +671,44 @@ func _draw_business(cell: Vector2i, kind: String) -> void:
 	])
 	draw_colored_polygon(ground, Color("#52605A"))
 
-	var height := 25.0 * z
+	var height := 30.0 * z
 	var own_business := _business_at(cell)
 	if not own_business.is_empty():
-		height += float(maxi(1, int(own_business.get("level", 1))) - 1) * 5.0 * z
+		height += float(maxi(1, int(own_business.get("level", 1))) - 1) * 7.0 * z
 	var top := PackedVector2Array([
 		ground[0] + Vector2(0, -height),
 		ground[1] + Vector2(0, -height),
 		ground[2] + Vector2(0, -height),
 		ground[3] + Vector2(0, -height)
 	])
-	draw_colored_polygon(PackedVector2Array([ground[0], ground[1], top[1], top[0]]), Color("#A56F49"))
-	draw_colored_polygon(PackedVector2Array([ground[0], ground[3], top[3], top[0]]), Color("#85583F"))
-	draw_colored_polygon(top, data["colour"])
-	draw_polyline(_closed_polygon(top), Color("#F5DCA0"), maxf(0.8, z), true)
-	draw_string(ThemeDB.fallback_font, centre + Vector2(-4 * z, -16 * z), str(data["short"]), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(12 * z)), Color("#172B32"))
+	draw_colored_polygon(PackedVector2Array([ground[0], ground[1], top[1], top[0]]), Color("#B27C50"))
+	draw_colored_polygon(PackedVector2Array([ground[0], ground[3], top[3], top[0]]), Color("#80523D"))
+	draw_colored_polygon(top, data["colour"].lightened(0.10))
+	draw_polyline(_closed_polygon(top), Color("#F6DDA4"), maxf(0.9, 1.1 * z), true)
+
+	var front_window := PackedVector2Array([
+		centre + Vector2(1, -9) * z,
+		centre + Vector2(10, -13) * z,
+		centre + Vector2(10, -5) * z,
+		centre + Vector2(1, -1) * z
+	])
+	draw_colored_polygon(front_window, Color("#A7DCE1"))
+	draw_polyline(_closed_polygon(front_window), Color("#EAF3DD"), maxf(0.7, z), true)
+	var side_window := PackedVector2Array([
+		centre + Vector2(-10, -13) * z,
+		centre + Vector2(-2, -9) * z,
+		centre + Vector2(-2, -1) * z,
+		centre + Vector2(-10, -5) * z
+	])
+	draw_colored_polygon(side_window, Color("#8BC4CF"))
+	draw_polyline(_closed_polygon(side_window), Color("#D6EAE5"), maxf(0.7, z), true)
+	draw_colored_polygon(PackedVector2Array([
+		centre + Vector2(-10, -22) * z,
+		centre + Vector2(1, -27) * z,
+		centre + Vector2(11, -22) * z,
+		centre + Vector2(0, -17) * z
+	]), data["colour"].darkened(0.25))
+	draw_string(ThemeDB.fallback_font, centre + Vector2(-5 * z, -19 * z), str(data["short"]), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(12 * z)), Color("#FFFFFF"))
 
 
 func _unhandled_input(event: InputEvent) -> void:
