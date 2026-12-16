@@ -37,6 +37,7 @@ var online_mode := false
 var remote_refresh_timer: Timer
 var news_panel: PanelContainer
 var leaderboard_panel: PanelContainer
+var help_panel: PanelContainer
 var leaderboard_list: VBoxContainer
 var activity_events: Array[Dictionary] = []
 var selected_cell := Vector2i(-1, -1)
@@ -245,6 +246,7 @@ func _create_interface() -> void:
 	_add_action_button(actions, "ONLINE", _show_online_menu)
 	_add_action_button(actions, "NEWS", _show_news_menu)
 	_add_action_button(actions, "RANK", _show_leaderboard)
+	_add_action_button(actions, "HELP", _show_help_menu)
 	_add_action_button(actions, "CANCEL", _cancel_build_mode)
 
 	var zoom_controls := VBoxContainer.new()
@@ -1783,4 +1785,64 @@ func _close_leaderboard() -> void:
 		leaderboard_panel.queue_free()
 		leaderboard_panel = null
 		leaderboard_list = null
+
+
+
+func _show_help_menu() -> void:
+	if is_instance_valid(help_panel):
+		help_panel.queue_free()
+		help_panel = null
+	help_panel = PanelContainer.new()
+	help_panel.anchor_left = 0.5
+	help_panel.anchor_right = 0.5
+	help_panel.anchor_top = 0.5
+	help_panel.anchor_bottom = 0.5
+	var view := get_viewport_rect().size
+	var panel_width := minf(520.0, view.x - 24.0)
+	var panel_height := minf(500.0, view.y - 24.0)
+	help_panel.offset_left = -panel_width * 0.5
+	help_panel.offset_right = panel_width * 0.5
+	help_panel.offset_top = -panel_height * 0.5
+	help_panel.offset_bottom = panel_height * 0.5
+	ui_root.add_child(help_panel)
+
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	help_panel.add_child(outer)
+	outer.add_child(_make_label("HOW TO PLAY CITY WARS", 22, Color("#F4D36B")))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 9)
+	scroll.add_child(content)
+
+	_add_help_section(content, "MOVE AROUND", "Drag one finger to move the city. Pinch to zoom. The + and − buttons are alternatives. Tap a tile to inspect it.")
+	_add_help_section(content, "BUY AND BUILD", "Choose a clear grass plot beside a road. Buy Plot reserves the land for 50 WB. Or choose a business first to buy the plot and build in one action. The centre starter plot is already yours.")
+	_add_help_section(content, "EARN AND EXPAND", "Businesses generate War Bucks every real game minute. Districts have different footfall: Downtown, Waterfront and Industrial plots can earn more. Nearby parks and the shoreline add a small bonus. Upgrade a selected business to increase its income; level 10 is the cap.")
+	_add_help_section(content, "CITY WARS", "Tap a rival business, then open Wars. Fire Bombs close it briefly, Vandalism reduces reputation, and Price War or Supply Disruption reduces income temporarily. Attacks cost War Bucks and increase your Heat.")
+	_add_help_section(content, "HEAT AND DEFENCE", "High Heat can trigger police fines and short closures. Upgrade business security and buy insurance to reduce the risk. Heat falls over time. Attacks cannot permanently destroy a business.")
+	_add_help_section(content, "FAIR PLAY", "New online players are protected for 24 hours. A business cannot be attacked again for 10 minutes after an attack. Attackers also have a cooldown.")
+	_add_help_section(content, "ONLINE CITY", "Open Online, enter your Supabase project URL and public anon/publishable key, then create an account or sign in. Without this setup the game runs a locally saved demo with AI rivals; local demo rankings are not real players.")
+	_add_help_section(content, "SAVE AND OFFLINE", "Your local demo is saved automatically. Businesses continue earning while you are away, up to an eight-hour bank. Online earnings are calculated by the shared server.")
+	var close := Button.new()
+	close.text = "GOT IT"
+	close.custom_minimum_size.y = 42
+	close.pressed.connect(_close_help_menu)
+	outer.add_child(close)
+
+
+func _add_help_section(parent: VBoxContainer, heading: String, body_text: String) -> void:
+	var heading_label := _make_label(heading, 14, Color("#F4D36B"))
+	parent.add_child(heading_label)
+	var body := _make_label(body_text, 13, Color("#FFFFFF"))
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(body)
+
+
+func _close_help_menu() -> void:
+	if is_instance_valid(help_panel):
+		help_panel.queue_free()
+		help_panel = null
 
