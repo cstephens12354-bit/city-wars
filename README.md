@@ -4,14 +4,14 @@ Android-first isometric business strategy game.
 
 ## Prototype 0.1
 
-This first milestone is a single-device Godot prototype focused on:
-- A 50 × 50 isometric city grid.
+This is a single-device Godot prototype focused on:
+- A 50 x 50 isometric city grid.
 - Roads, water, parkland, trees and selectable plots.
 - Touch-friendly pan, pinch zoom and tile selection.
 - Starter businesses and a War Bucks economy.
 - Local saving and capped offline earnings.
 
-Shared multiplayer, accounts, server-authoritative earnings, sabotage, alliances and push notifications are planned later milestones, not part of this prototype.
+Shared multiplayer, accounts, server-authoritative earnings, sabotage, alliances and push notifications are later milestones.
 
 ## Run
 
@@ -19,7 +19,7 @@ Open this folder in Godot 4.x Standard (not the .NET build), import `project.god
 
 ## Android
 
-The project is intended for landscape Android devices. Configure the Android SDK, Java SDK and Godot Android export template, then export a debug APK. The package identifier is `com.citywars.game`.
+The project is intended for landscape Android devices. Configure the Android SDK, Java SDK and Godot Android export template, then export a debug APK. Package identifier: `com.citywars.game`.
 
 ## Controls
 
@@ -30,7 +30,7 @@ The project is intended for landscape Android devices. Configure the Android SDK
 
 ## Economy
 
-Starting wallet: 500 WB. Unowned plots cost 50 WB.
+Starting wallet: 500 WB. One free starter plot. Unowned plots cost 50 WB.
 
 | Business | Cost | Earnings |
 |---|---:|---:|
