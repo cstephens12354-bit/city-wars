@@ -33,7 +33,7 @@ create table if not exists public.city_businesses (
   level integer not null default 1 check (level between 1 and 10),
   security integer not null default 0 check (security between 0 and 2),
   insured boolean not null default false,
-  reputation integer not null default 75 check (reputation between 0 and 100),
+  reputation integer not null default 100 check (reputation between 0 and 100),
   closed_until timestamptz,
   effect_type text,
   effect_until timestamptz,
@@ -177,31 +177,13 @@ begin
     and t.owner_id is null
     and exists (
       select 1 from public.city_tiles n
-      where n.x = t.x + 1 and n.y = t.y and n.terrain in ('road', 'bridge')
-    )
-    or (
-      t.terrain = 'grass'
-      and t.owner_id is null
-      and exists (
-        select 1 from public.city_tiles n
-        where n.x = t.x - 1 and n.y = t.y and n.terrain in ('road', 'bridge')
-      )
-    )
-    or (
-      t.terrain = 'grass'
-      and t.owner_id is null
-      and exists (
-        select 1 from public.city_tiles n
-        where n.x = t.x and n.y = t.y + 1 and n.terrain in ('road', 'bridge')
-      )
-    )
-    or (
-      t.terrain = 'grass'
-      and t.owner_id is null
-      and exists (
-        select 1 from public.city_tiles n
-        where n.x = t.x and n.y = t.y - 1 and n.terrain in ('road', 'bridge')
-      )
+      where n.terrain in ('road', 'bridge')
+        and (
+          (n.x = t.x + 1 and n.y = t.y)
+          or (n.x = t.x - 1 and n.y = t.y)
+          or (n.x = t.x and n.y = t.y + 1)
+          or (n.x = t.x and n.y = t.y - 1)
+        )
     )
   order by abs(t.x - 24) + abs(t.y - 24), t.y, t.x
   for update skip locked
@@ -240,6 +222,14 @@ begin
 
   select * into v_player from public.city_players where id = v_uid for update;
   if not found then raise exception 'Player profile not found'; end if;
+
+  update public.city_businesses
+  set reputation = 100, effect_type = null, effect_until = null
+  where effect_type = 'vandal' and effect_until is not null and effect_until <= now();
+
+  update public.city_businesses
+  set effect_type = null, effect_until = null
+  where effect_type in ('price', 'supply') and effect_until is not null and effect_until <= now();
 
   v_minutes := least(480, greatest(0, floor(extract(epoch from (now() - v_player.last_income_at)) / 60)::integer));
   select coalesce(sum(public.city_business_income(b)), 0)::bigint
