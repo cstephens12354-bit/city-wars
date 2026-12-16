@@ -50,7 +50,16 @@ create table if not exists public.city_transactions (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.city_events (
+  id bigint generated always as identity primary key,
+  actor_id uuid references public.city_players(id) on delete set null,
+  event_type text not null,
+  message text not null,
+  created_at timestamptz not null default now()
+);
+
 create index if not exists city_businesses_owner_idx on public.city_businesses(owner_id);
+create index if not exists city_events_created_idx on public.city_events(created_at desc);
 create index if not exists city_transactions_player_created_idx on public.city_transactions(player_id, created_at desc);
 
 -- Keep map generation deterministic and identical to the client.
@@ -284,6 +293,18 @@ begin
       from public.city_businesses b
       join public.city_players p on p.id = b.owner_id
       where b.owner_id <> v_uid
+    ), '[]'::jsonb),
+    'events', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', e.id, 'event_type', e.event_type, 'message', e.message,
+        'actor', coalesce(p.username, 'City'), 'created_at', e.created_at
+      ) order by e.created_at desc)
+      from (
+        select * from public.city_events
+        order by created_at desc
+        limit 30
+      ) e
+      left join public.city_players p on p.id = e.actor_id
     ), '[]'::jsonb)
   );
 end;
@@ -319,6 +340,8 @@ begin
   update public.city_players set war_bucks = war_bucks - 50 where id = v_uid;
   update public.city_tiles set owner_id = v_uid where x = p_x and y = p_y;
   insert into public.city_transactions(player_id, amount, reason) values (v_uid, -50, 'Land purchase');
+  insert into public.city_events(actor_id, event_type, message)
+  values (v_uid, 'land', 'Purchased a plot at tile ' || (p_x + 1) || ', ' || (p_y + 1));
   return jsonb_build_object('success', true, 'x', p_x, 'y', p_y, 'cost', 50);
 end;
 $$;
@@ -365,6 +388,8 @@ begin
   values (v_uid, p_x, p_y, p_type) returning * into v_business;
   insert into public.city_transactions(player_id, amount, reason)
   values (v_uid, -(v_cost + v_land_cost), 'Built ' || p_type);
+  insert into public.city_events(actor_id, event_type, message)
+  values (v_uid, 'business', 'Opened a ' || replace(p_type, '_', ' ') || ' business');
 
   return jsonb_build_object('success', true, 'business', to_jsonb(v_business), 'cost', v_cost + v_land_cost);
 end;
@@ -393,6 +418,8 @@ begin
   update public.city_businesses set level = level + 1 where id = p_business_id returning * into v_business;
   insert into public.city_transactions(player_id, amount, reason)
   values (v_uid, -v_cost, 'Business upgrade');
+  insert into public.city_events(actor_id, event_type, message)
+  values (v_uid, 'upgrade', 'Upgraded a business to level ' || v_business.level);
   return jsonb_build_object('success', true, 'business', to_jsonb(v_business), 'cost', v_cost);
 end;
 $$;
@@ -418,6 +445,8 @@ begin
   if not found then raise exception 'Not enough War Bucks'; end if;
   update public.city_businesses set security = security + 1 where id = p_business_id returning * into v_business;
   insert into public.city_transactions(player_id, amount, reason) values (v_uid, -v_cost, 'Business security');
+  insert into public.city_events(actor_id, event_type, message)
+  values (v_uid, 'defence', 'Improved security at a business');
   return jsonb_build_object('success', true, 'business', to_jsonb(v_business), 'cost', v_cost);
 end;
 $$;
@@ -440,6 +469,8 @@ begin
   if not found then raise exception 'Not enough War Bucks'; end if;
   update public.city_businesses set insured = true where id = p_business_id returning * into v_business;
   insert into public.city_transactions(player_id, amount, reason) values (v_uid, -350, 'Business insurance');
+  insert into public.city_events(actor_id, event_type, message)
+  values (v_uid, 'defence', 'Insured a business');
   return jsonb_build_object('success', true, 'business', to_jsonb(v_business), 'cost', 350);
 end;
 $$;
@@ -489,6 +520,8 @@ begin
 
   update public.city_players set heat = least(100, heat + v_heat), last_attack_at = now() where id = v_uid;
   insert into public.city_transactions(player_id, amount, reason) values (v_uid, -v_cost, 'Sabotage: ' || p_attack_type);
+  insert into public.city_events(actor_id, event_type, message)
+  values (v_uid, 'attack', 'Launched ' || replace(p_attack_type, '_', ' ') || ' against a rival business');
   return jsonb_build_object('success', true, 'attack', p_attack_type, 'target_business', p_business_id, 'duration_seconds', v_duration, 'heat_added', v_heat);
 end;
 $$;
@@ -518,6 +551,7 @@ alter table public.city_players enable row level security;
 alter table public.city_tiles enable row level security;
 alter table public.city_businesses enable row level security;
 alter table public.city_transactions enable row level security;
+alter table public.city_events enable row level security;
 
 drop policy if exists city_players_public_read on public.city_players;
 create policy city_players_public_read on public.city_players for select to authenticated using (true);
@@ -527,9 +561,11 @@ drop policy if exists city_businesses_public_read on public.city_businesses;
 create policy city_businesses_public_read on public.city_businesses for select to authenticated using (true);
 drop policy if exists city_transactions_own_read on public.city_transactions;
 create policy city_transactions_own_read on public.city_transactions for select to authenticated using (player_id = auth.uid());
+drop policy if exists city_events_public_read on public.city_events;
+create policy city_events_public_read on public.city_events for select to authenticated using (true);
 
-revoke all on public.city_players, public.city_tiles, public.city_businesses, public.city_transactions from anon, authenticated;
-grant select on public.city_players, public.city_tiles, public.city_businesses to authenticated;
+revoke all on public.city_players, public.city_tiles, public.city_businesses, public.city_transactions, public.city_events from anon, authenticated;
+grant select on public.city_players, public.city_tiles, public.city_businesses, public.city_events to authenticated;
 grant select on public.city_transactions to authenticated;
 
 grant execute on function public.city_state() to authenticated;
