@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<ellipse cx="127" cy="226" rx="65" ry="15" fill="#263b2e" opacity=".24"/>
+<path d="M128 133 115 218 141 218 134 133Z" fill="#805536" stroke="#5b3b27" stroke-width="4"/>
+<path d="M127 165 92 190 103 197 128 177 152 200 163 190Z" fill="#805536"/>
+<path d="M128 35 92 63 75 101 86 131 65 153 96 174 126 163 149 175 181 153 168 126 185 93 166 61Z" fill="#286347" stroke="#1c4d38" stroke-width="5"/>
+<circle cx="97" cy="83" r="37" fill="#3c8650"/><circle cx="145" cy="70" r="43" fill="#3a8049"/><circle cx="169" cy="111" r="34" fill="#2b6b43"/><circle cx="102" cy="128" r="38" fill="#2e7245"/>
+<circle cx="80" cy="100" r="15" fill="#65a75d"/><circle cx="118" cy="63" r="20" fill="#70b45e"/><circle cx="158" cy="89" r="19" fill="#5ca253"/><circle cx="125" cy="119" r="17" fill="#4c954e"/><circle cx="169" cy="133" r="13" fill="#4c914b"/>
+<circle cx="104" cy="88" r="7" fill="#9bcf69" opacity=".8"/><circle cx="145" cy="54" r="8" fill="#9bcf69" opacity=".8"/>
+<path d="M62 218 95 205 129 218 160 203 194 218 159 236 95 236Z" fill="#709552" opacity=".85"/>
+</svg>
