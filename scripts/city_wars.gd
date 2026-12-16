@@ -22,6 +22,11 @@ var last_attack_time: int = 0
 var last_heat_event_time: int = 0
 var ui_root: Control
 var wars_panel: PanelContainer
+var online_panel: PanelContainer
+var online_status_label: Label
+var network_inputs: Dictionary = {}
+var online_mode := false
+var remote_refresh_timer: Timer
 var selected_cell := Vector2i(-1, -1)
 var selected_build_type := ""
 var camera_offset := Vector2(0, -12)
@@ -48,6 +53,10 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(queue_redraw)
 	_load_game()
 	_seed_rivals()
+	var supabase := get_node_or_null("/root/Supabase")
+	if supabase != null:
+		supabase.request_succeeded.connect(_on_online_request_succeeded)
+		supabase.request_failed.connect(_on_online_request_failed)
 	_create_interface()
 	_create_timers()
 	_refresh_interface()
@@ -79,6 +88,11 @@ func _create_timers() -> void:
 	save_timer.timeout.connect(_save_game)
 	add_child(save_timer)
 	save_timer.start()
+
+	remote_refresh_timer = Timer.new()
+	remote_refresh_timer.wait_time = 45.0
+	remote_refresh_timer.timeout.connect(_request_remote_state)
+	add_child(remote_refresh_timer)
 
 
 func _create_interface() -> void:
@@ -167,6 +181,7 @@ func _create_interface() -> void:
 	_add_action_button(actions, "SECURITY", _protect_selected_business)
 	_add_action_button(actions, "INSURE", _insure_selected_business)
 	_add_action_button(actions, "WARS", _show_wars_menu)
+	_add_action_button(actions, "ONLINE", _show_online_menu)
 	_add_action_button(actions, "CANCEL", _cancel_build_mode)
 
 	var zoom_controls := VBoxContainer.new()
