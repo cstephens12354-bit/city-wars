@@ -352,6 +352,9 @@ func _buy_selected_plot() -> void:
 	if _is_owned(selected_cell):
 		_set_status("You already own this plot.")
 		return
+	if not _business_at(selected_cell).is_empty() or not _rival_at(selected_cell).is_empty():
+		_set_status("That plot is occupied by a business.")
+		return
 	if not _has_road_access(selected_cell):
 		_set_status("Choose a plot beside a road.")
 		return
