@@ -8,7 +8,7 @@ The first playable milestone is a single-device Godot prototype:
 - 50 × 50 isometric city grid.
 - Roads, river, pond, tree cover and selectable land.
 - Touch drag, pinch zoom and on-screen zoom controls.
-- Three starter businesses and a War Bucks economy.
+- Eight businesses, business upgrades and a War Bucks economy.
 - Local persistence and eight-hour capped offline earnings.
 - Landscape Android orientation and package ID `com.citywars.game`.
 
@@ -51,6 +51,11 @@ Starting wallet: **500 WB**. One free starter plot. Additional land costs 50 WB 
 | Hot Dog Stand | 150 WB | 2 WB/min |
 | Coffee Cart | 250 WB | 4 WB/min |
 | Corner Shop | 400 WB | 6 WB/min |
+| Corner Cafe | 700 WB | 9 WB/min |
+| City Diner | 1,000 WB | 13 WB/min |
+| Supermarket | 2,000 WB | 24 WB/min |
+| Warehouse | 1,800 WB | 20 WB/min |
+| City Hotel | 3,800 WB | 38 WB/min |
 
 Income is calculated from elapsed real time. The first prototype banks up to eight hours of offline earnings.
 
@@ -58,8 +63,11 @@ Income is calculated from elapsed real time. The first prototype banks up to eig
 
 - `project.godot` — Godot project settings.
 - `scenes/main.tscn` — main scene.
-- `scripts/city_wars.gd` — procedural city rendering, touch input, UI, economy and local save logic.
-- `.gitignore` — ignores editor caches and local build outputs.
+- `scripts/city_wars.gd` — isometric city rendering, touch input, UI, economy and local save logic.
+- `assets/sprites/` — scalable isometric business, terrain and park artwork.
+- `tests/gameplay_smoke.gd` — headless regression tests for map, economy, building, upgrades, sabotage and save/reload.
+- `supabase/migrations/0001_city_wars.sql` — shared-world schema and server-side game functions.
+- `.gitignore — ignores editor caches and local build outputs.
 
 ## Roadmap
 
