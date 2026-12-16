@@ -76,6 +76,14 @@ jobs:
           godot --headless --path . --quit-after 5 2>&1 | tee gameplay-smoke.log
           ! grep -E "SCRIPT ERROR:|Parse Error:|ERROR: Failed to load script" gameplay-smoke.log
 
+      - name: Run gameplay regression tests
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path . --script res://tests/gameplay_smoke.gd 2>&1 | tee gameplay-tests.log
+          grep -q "CITY WARS GAMEPLAY TESTS PASSED" gameplay-tests.log
+          ! grep -E "SCRIPT ERROR:|Parse Error:|ERROR: Failed to load script" gameplay-tests.log
+
       - name: Create temporary debug signing key
         run: |
           mkdir -p "$HOME/.android"
