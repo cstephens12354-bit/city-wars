@@ -63,10 +63,18 @@ jobs:
           EOF
 
       - name: Import and validate project scripts
-        run: godot --headless --editor --path . --quit
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --editor --path . --quit 2>&1 | tee editor-import.log
+          ! grep -E "SCRIPT ERROR:|Parse Error:|ERROR: Failed to load script" editor-import.log
 
       - name: Run headless gameplay smoke test
-        run: godot --headless --path . --quit-after 5
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --path . --quit-after 5 2>&1 | tee gameplay-smoke.log
+          ! grep -E "SCRIPT ERROR:|Parse Error:|ERROR: Failed to load script" gameplay-smoke.log
 
       - name: Create temporary debug signing key
         run: |
