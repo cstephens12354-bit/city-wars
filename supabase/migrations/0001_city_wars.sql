@@ -36,6 +36,7 @@ create table if not exists public.city_businesses (
   insured boolean not null default false,
   reputation integer not null default 100 check (reputation between 0 and 100),
   closed_until timestamptz,
+  last_attacked_at timestamptz,
   effect_type text,
   effect_until timestamptz,
   created_at timestamptz not null default now(),
@@ -371,8 +372,9 @@ begin
       select jsonb_agg(jsonb_build_object(
         'id', b.id, 'x', b.x, 'y', b.y, 'type', b.business_type,
         'level', b.level, 'security', b.security, 'owner', p.username,
-        'closed_until', b.closed_until, 'effect_type', b.effect_type,
-        'effect_until', b.effect_until, 'reputation', b.reputation
+        'closed_until', b.closed_until, 'last_attacked_at', b.last_attacked_at,
+        'effect_type', b.effect_type, 'effect_until', b.effect_until,
+        'reputation', b.reputation
       ) order by b.y, b.x)
       from public.city_businesses b
       join public.city_players p on p.id = b.owner_id
@@ -579,6 +581,7 @@ declare
   v_uid uuid := auth.uid();
   v_player public.city_players;
   v_target public.city_businesses;
+  v_target_created_at timestamptz;
   v_cost integer;
   v_heat integer;
   v_duration integer;
@@ -588,6 +591,16 @@ begin
   select * into v_target from public.city_businesses where id = p_business_id for update;
   if not found then raise exception 'Target business not found'; end if;
   if v_target.owner_id = v_uid then raise exception 'You cannot attack your own business'; end if;
+
+  select created_at into v_target_created_at
+  from public.city_players where id = v_target.owner_id;
+  if v_target_created_at > now() - interval '24 hours' then
+    raise exception 'This player has 24-hour new-player protection';
+  end if;
+  if v_target.last_attacked_at is not null
+     and v_target.last_attacked_at > now() - interval '10 minutes' then
+    raise exception 'This business is protected from further attacks for a short time';
+  end if;
 
   v_cost := case p_attack_type when 'fire' then 250 when 'vandal' then 150 when 'price' then 200 when 'supply' then 180 else null end;
   v_heat := case p_attack_type when 'fire' then 22 when 'vandal' then 10 when 'price' then 8 when 'supply' then 12 else null end;
@@ -603,13 +616,22 @@ begin
 
   v_duration := round(v_duration * (1.0 - (v_target.security * 0.18)))::integer;
   if p_attack_type = 'fire' then
-    update public.city_businesses set closed_until = now() + make_interval(secs => v_duration) where id = p_business_id;
+    update public.city_businesses
+    set closed_until = now() + make_interval(secs => v_duration),
+        last_attacked_at = now()
+    where id = p_business_id;
   elsif p_attack_type = 'vandal' then
-    update public.city_businesses set reputation = greatest(20, reputation - 15),
-      effect_type = 'vandal', effect_until = now() + make_interval(secs => v_duration) where id = p_business_id;
+    update public.city_businesses
+    set reputation = greatest(20, reputation - 15),
+        effect_type = 'vandal', effect_until = now() + make_interval(secs => v_duration),
+        last_attacked_at = now()
+    where id = p_business_id;
   else
-    update public.city_businesses set effect_type = p_attack_type,
-      effect_until = now() + make_interval(secs => v_duration) where id = p_business_id;
+    update public.city_businesses
+    set effect_type = p_attack_type,
+        effect_until = now() + make_interval(secs => v_duration),
+        last_attacked_at = now()
+    where id = p_business_id;
   end if;
 
   update public.city_players set heat = least(100, heat + v_heat), last_attack_at = now() where id = v_uid;
