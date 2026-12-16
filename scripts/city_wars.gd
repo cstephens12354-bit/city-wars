@@ -1190,3 +1190,229 @@ func _check_heat_consequences() -> void:
 	queue_redraw()
 	_save_game()
 
+
+
+func _show_online_menu() -> void:
+	if is_instance_valid(online_panel):
+		online_panel.queue_free()
+		online_panel = null
+	online_panel = PanelContainer.new()
+	online_panel.anchor_left = 0.5
+	online_panel.anchor_right = 0.5
+	online_panel.anchor_top = 0.5
+	online_panel.anchor_bottom = 0.5
+	online_panel.offset_left = -260
+	online_panel.offset_right = 260
+	online_panel.offset_top = -285
+	online_panel.offset_bottom = 285
+	ui_root.add_child(online_panel)
+
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 7)
+	online_panel.add_child(outer)
+	outer.add_child(_make_label("ONLINE CITY", 22, Color("#F4D36B")))
+	var explanation := _make_label("Connect this install to the same shared city as other players.", 13, Color("#D8E4E6"))
+	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	outer.add_child(explanation)
+
+	var supabase: Variant = get_node_or_null("/root/Supabase")
+	var saved_url := ""
+	var saved_key := ""
+	if supabase != null:
+		saved_url = str(supabase.get("supabase_url"))
+		saved_key = str(supabase.get("anon_key"))
+
+	network_inputs.clear()
+	_add_online_field(outer, "url", "Supabase project URL", saved_url)
+	_add_online_field(outer, "key", "Supabase public anon key", saved_key)
+	_add_online_field(outer, "username", "Username (for new accounts)", "")
+	_add_online_field(outer, "email", "Email address", "")
+	_add_online_field(outer, "password", "Password (8+ characters)", "", true)
+
+	online_status_label = _make_label("Offline mode is ready. Configure Supabase to join a shared city.", 13, Color("#A7D9AE"))
+	online_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	outer.add_child(online_status_label)
+
+	var first_row := HBoxContainer.new()
+	first_row.add_theme_constant_override("separation", 6)
+	outer.add_child(first_row)
+	_add_online_button(first_row, "SAVE", _save_online_settings)
+	_add_online_button(first_row, "CREATE ACCOUNT", _online_sign_up)
+	_add_online_button(first_row, "SIGN IN", _online_sign_in)
+
+	var second_row := HBoxContainer.new()
+	second_row.add_theme_constant_override("separation", 6)
+	outer.add_child(second_row)
+	_add_online_button(second_row, "REFRESH CITY", _request_remote_state)
+	_add_online_button(second_row, "SIGN OUT", _online_sign_out)
+	_add_online_button(second_row, "CLOSE", _close_online_menu)
+
+
+func _add_online_field(parent: VBoxContainer, key: String, placeholder: String, initial_value: String, secret: bool = false) -> void:
+	var field := LineEdit.new()
+	field.placeholder_text = placeholder
+	field.text = initial_value
+	field.custom_minimum_size.y = 38
+	field.add_theme_font_size_override("font_size", 14)
+	field.secret = secret
+	parent.add_child(field)
+	network_inputs[key] = field
+
+
+func _add_online_button(parent: HBoxContainer, caption: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(95, 42)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.add_theme_font_size_override("font_size", 12)
+	button.pressed.connect(action)
+	parent.add_child(button)
+
+
+func _online_field(key: String) -> String:
+	if not network_inputs.has(key):
+		return ""
+	return str(network_inputs[key].text).strip_edges()
+
+
+func _save_online_settings() -> void:
+	var supabase: Variant = get_node_or_null("/root/Supabase")
+	if supabase == null:
+		_set_online_status("Network client is not loaded.")
+		return
+	if _online_field("url").is_empty() or _online_field("key").is_empty():
+		_set_online_status("Enter the Supabase project URL and public anon key.")
+		return
+	supabase.call("configure", _online_field("url"), _online_field("key"))
+	_set_online_status("Connection settings saved on this device.")
+
+
+func _online_sign_up() -> void:
+	_save_online_settings()
+	var supabase: Variant = get_node_or_null("/root/Supabase")
+	if supabase != null:
+		supabase.call("sign_up", _online_field("email"), _online_field("password"), _online_field("username"))
+
+
+func _online_sign_in() -> void:
+	_save_online_settings()
+	var supabase: Variant = get_node_or_null("/root/Supabase")
+	if supabase != null:
+		supabase.call("sign_in", _online_field("email"), _online_field("password"))
+
+
+func _online_sign_out() -> void:
+	var supabase: Variant = get_node_or_null("/root/Supabase")
+	if supabase != null:
+		supabase.call("sign_out")
+
+
+func _close_online_menu() -> void:
+	if is_instance_valid(online_panel):
+		online_panel.queue_free()
+		online_panel = null
+
+
+func _set_online_status(message: String) -> void:
+	if is_instance_valid(online_status_label):
+		online_status_label.text = message
+	_set_status(message)
+
+
+func _request_remote_state() -> void:
+	var supabase: Variant = get_node_or_null("/root/Supabase")
+	if supabase == null or not bool(supabase.call("is_authenticated")):
+		return
+	supabase.call("call_rpc", "city_state", {})
+
+
+func _on_online_request_succeeded(operation: String, data: Variant) -> void:
+	match operation:
+		"auth:login":
+			online_mode = true
+			if is_instance_valid(remote_refresh_timer):
+				remote_refresh_timer.start()
+				remote_refresh_timer.timeout.emit()
+			_set_online_status("Signed in. Loading the shared city...")
+		"auth:signup":
+			var supabase: Variant = get_node_or_null("/root/Supabase")
+			if supabase != null and bool(supabase.call("is_authenticated")):
+				online_mode = true
+				if is_instance_valid(remote_refresh_timer):
+					remote_refresh_timer.start()
+				_request_remote_state()
+				_set_online_status("Account created. Loading the shared city...")
+			else:
+				_set_online_status("Account created. Check your email if confirmation is enabled, then sign in.")
+		"auth:logout":
+			online_mode = false
+			if is_instance_valid(remote_refresh_timer):
+				remote_refresh_timer.stop()
+			_set_online_status("Signed out. Local demo mode is active.")
+		"rpc:city_state":
+			_apply_remote_state(data)
+			_set_online_status("Connected to the persistent shared city.")
+		_:
+			if operation.begins_with("rpc:"):
+				_set_status("Online action completed. Refreshing city state...")
+				_request_remote_state()
+
+
+func _on_online_request_failed(operation: String, message: String) -> void:
+	_set_online_status(message)
+	if operation == "auth:login":
+		online_mode = false
+
+
+func _timestamp_to_unix(value: Variant) -> int:
+	if value == null:
+		return 0
+	if value is String:
+		if str(value).is_empty():
+			return 0
+		return int(Time.get_unix_time_from_datetime_string(str(value)))
+	if value is int or value is float:
+		return int(value)
+	return 0
+
+
+func _apply_remote_state(data: Variant) -> void:
+	if not data is Dictionary:
+		_set_online_status("The shared city returned an invalid response.")
+		return
+	var player: Dictionary = data.get("player", {})
+	wallet = int(player.get("war_bucks", wallet))
+	heat = int(player.get("heat", heat))
+	last_attack_time = _timestamp_to_unix(player.get("last_attack_at", null))
+
+	owned_tiles.clear()
+	if player.get("starter_x", null) != null and player.get("starter_y", null) != null:
+		owned_tiles[_cell_key(Vector2i(int(player["starter_x"]), int(player["starter_y"])))] = true
+
+	var remote_businesses: Array[Dictionary] = []
+	for row in data.get("my_businesses", []):
+		if row is Dictionary:
+			var business: Dictionary = row.duplicate(true)
+			business["type"] = str(business.get("business_type", business.get("type", "")))
+			business["closed_until"] = _timestamp_to_unix(business.get("closed_until", null))
+			remote_businesses.append(business)
+			owned_tiles[_cell_key(Vector2i(int(business["x"]), int(business["y"])))] = true
+	businesses = remote_businesses
+
+	var remote_rivals: Array[Dictionary] = []
+	for row in data.get("other_businesses", []):
+		if row is Dictionary:
+			var rival: Dictionary = row.duplicate(true)
+			rival["closed_until"] = _timestamp_to_unix(rival.get("closed_until", null))
+			var effect_until := _timestamp_to_unix(rival.get("effect_until", null))
+			if rival.get("effect_type", "") == "price":
+				rival["price_until"] = effect_until
+			elif rival.get("effect_type", "") == "supply":
+				rival["supply_until"] = effect_until
+			elif rival.get("effect_type", "") == "vandal":
+				rival["reputation_until"] = effect_until
+			remote_rivals.append(rival)
+	rival_businesses = remote_rivals
+	_refresh_interface()
+	queue_redraw()
+	_save_game()
