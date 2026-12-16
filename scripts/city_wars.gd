@@ -1,0 +1,611 @@
+extends Node2D
+
+const GRID_SIZE := 50
+const TILE_W := 64.0
+const TILE_H := 32.0
+const SAVE_PATH := "user://city_wars.save"
+const LAND_COST := 50
+const OFFLINE_CAP_MINUTES := 480
+
+const BUSINESS_CATALOG := {
+	"hot_dog": {"name": "Hot Dog Stand", "short": "H", "cost": 150, "income": 2, "colour": Color("#E6A23C")},
+	"coffee": {"name": "Coffee Cart", "short": "C", "cost": 250, "income": 4, "colour": Color("#B77B54")},
+	"shop": {"name": "Corner Shop", "short": "S", "cost": 400, "income": 6, "colour": Color("#6E9BC9")}
+}
+
+var wallet: int = 500
+var owned_tiles: Dictionary = {}
+var businesses: Array[Dictionary] = []
+var selected_cell := Vector2i(-1, -1)
+var selected_build_type := ""
+var camera_offset := Vector2(0, -12)
+var camera_zoom := 0.82
+
+var wallet_label: Label
+var income_label: Label
+var district_label: Label
+var status_label: Label
+var selected_label: Label
+
+var touch_points: Dictionary = {}
+var touch_starts: Dictionary = {}
+var mouse_press_position := Vector2.ZERO
+var mouse_is_dragging := false
+
+var income_timer: Timer
+var save_timer: Timer
+
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(queue_redraw)
+	_load_game()
+	_create_interface()
+	_create_timers()
+	_refresh_interface()
+	queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+		_save_game()
+
+
+func _create_timers() -> void:
+	income_timer = Timer.new()
+	income_timer.wait_time = 60.0
+	income_timer.timeout.connect(_on_income_tick)
+	add_child(income_timer)
+	income_timer.start()
+
+	save_timer = Timer.new()
+	save_timer.wait_time = 15.0
+	save_timer.timeout.connect(_save_game)
+	add_child(save_timer)
+	save_timer.start()
+
+
+func _create_interface() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+
+	var ui := Control.new()
+	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(ui)
+
+	var top := ColorRect.new()
+	top.color = Color("#172B32")
+	top.anchor_right = 1.0
+	top.offset_left = 14
+	top.offset_top = 12
+	top.offset_right = -14
+	top.offset_bottom = 76
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(top)
+
+	var header := HBoxContainer.new()
+	header.anchor_right = 1.0
+	header.anchor_bottom = 1.0
+	header.offset_left = 18
+	header.offset_top = 7
+	header.offset_right = -18
+	header.offset_bottom = -7
+	header.add_theme_constant_override("separation", 18)
+	top.add_child(header)
+
+	var title := _make_label("CITY WARS", 25, Color("#FFFFFF"))
+	title.custom_minimum_size.x = 190
+	header.add_child(title)
+
+	district_label = _make_label("DOWNTOWN  ·  DISTRICT 01", 15, Color("#BCD0D2"))
+	district_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(district_label)
+
+	wallet_label = _make_label("500 WB", 22, Color("#F4D36B"))
+	wallet_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	wallet_label.custom_minimum_size.x = 190
+	header.add_child(wallet_label)
+
+	income_label = _make_label("+0 WB / MIN", 16, Color("#A7D9AE"))
+	income_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	income_label.custom_minimum_size.x = 155
+	header.add_child(income_label)
+
+	var bottom := ColorRect.new()
+	bottom.color = Color("#172B32")
+	bottom.anchor_top = 1.0
+	bottom.anchor_bottom = 1.0
+	bottom.offset_left = 14
+	bottom.offset_top = -105
+	bottom.offset_right = -14
+	bottom.offset_bottom = -12
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(bottom)
+
+	var actions := HBoxContainer.new()
+	actions.anchor_right = 1.0
+	actions.anchor_bottom = 1.0
+	actions.offset_left = 10
+	actions.offset_top = 10
+	actions.offset_right = -10
+	actions.offset_bottom = -10
+	actions.add_theme_constant_override("separation", 9)
+	bottom.add_child(actions)
+
+	_add_action_button(actions, "BUY PLOT\n50 WB", _buy_selected_plot)
+	_add_action_button(actions, "HOT DOG\n150 WB", _select_build_mode.bind("hot_dog"))
+	_add_action_button(actions, "COFFEE\n250 WB", _select_build_mode.bind("coffee"))
+	_add_action_button(actions, "CORNER SHOP\n400 WB", _select_build_mode.bind("shop"))
+	_add_action_button(actions, "CANCEL", _cancel_build_mode)
+
+	status_label = _make_label("Welcome to City Wars. Select a plot or choose a business to build.", 16, Color("#FFFFFF"))
+	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	status_label.anchor_left = 0.5
+	status_label.anchor_right = 0.5
+	status_label.anchor_top = 1.0
+	status_label.anchor_bottom = 1.0
+	status_label.offset_left = -390
+	status_label.offset_top = -151
+	status_label.offset_right = 390
+	status_label.offset_bottom = -112
+	ui.add_child(status_label)
+
+	selected_label = _make_label("", 14, Color("#F7E7AD"))
+	selected_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	selected_label.anchor_left = 0.5
+	selected_label.anchor_right = 0.5
+	selected_label.anchor_top = 0.0
+	selected_label.anchor_bottom = 0.0
+	selected_label.offset_left = -300
+	selected_label.offset_top = 83
+	selected_label.offset_right = 300
+	selected_label.offset_bottom = 108
+	ui.add_child(selected_label)
+
+
+func _make_label(value: String, font_size: int, colour: Color) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", colour)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return label
+
+
+func _add_action_button(parent: HBoxContainer, caption: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(145, 68)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	button.add_theme_font_size_override("font_size", 16)
+
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color("#2C4B54")
+	normal.corner_radius_top_left = 9
+	normal.corner_radius_top_right = 9
+	normal.corner_radius_bottom_left = 9
+	normal.corner_radius_bottom_right = 9
+	normal.content_margin_left = 6
+	normal.content_margin_right = 6
+	button.add_theme_stylebox_override("normal", normal)
+
+	var hover := normal.duplicate()
+	hover.bg_color = Color("#3C6873")
+	button.add_theme_stylebox_override("hover", hover)
+
+	var pressed := normal.duplicate()
+	pressed.bg_color = Color("#D49A3A")
+	button.add_theme_stylebox_override("pressed", pressed)
+
+	button.pressed.connect(action)
+	parent.add_child(button)
+
+
+func _on_income_tick() -> void:
+	var earned := _income_per_minute()
+	if earned > 0:
+		wallet += earned
+		_set_status("Your businesses earned %d War Bucks." % earned)
+	_refresh_interface()
+	_save_game()
+
+
+func _income_per_minute() -> int:
+	var total := 0
+	for business in businesses:
+		var kind: String = str(business.get("type", ""))
+		if BUSINESS_CATALOG.has(kind):
+			total += int(BUSINESS_CATALOG[kind]["income"])
+	return total
+
+
+func _refresh_interface() -> void:
+	if is_instance_valid(wallet_label):
+		wallet_label.text = "%s WB" % _format_number(wallet)
+	if is_instance_valid(income_label):
+		income_label.text = "+%s WB / MIN" % _format_number(_income_per_minute())
+	if is_instance_valid(selected_label):
+		if _inside_map(selected_cell):
+			var business := _business_at(selected_cell)
+			if not business.is_empty():
+				selected_label.text = "%s  ·  %s WB/min" % [str(BUSINESS_CATALOG[business["type"]]["name"]), str(BUSINESS_CATALOG[business["type"]]["income"])]
+			elif _is_owned(selected_cell):
+				selected_label.text = "Owned plot  ·  %s" % _cell_description(selected_cell)
+			else:
+				selected_label.text = _cell_description(selected_cell)
+		else:
+			selected_label.text = ""
+
+
+func _format_number(value: int) -> String:
+	return str(value)
+
+
+func _set_status(message: String) -> void:
+	if is_instance_valid(status_label):
+		status_label.text = message
+
+
+func _select_build_mode(kind: String) -> void:
+	if not BUSINESS_CATALOG.has(kind):
+		return
+	selected_build_type = kind
+	_set_status("Build mode: %s. Tap an empty grass plot. Land costs 50 WB if you don't own it." % BUSINESS_CATALOG[kind]["name"])
+
+
+func _cancel_build_mode() -> void:
+	selected_build_type = ""
+	_set_status("Build mode cancelled. Tap a tile to inspect it.")
+
+
+func _buy_selected_plot() -> void:
+	if not _inside_map(selected_cell):
+		_set_status("Tap an empty grass tile first.")
+		return
+	if _tile_kind(selected_cell) != "grass":
+		_set_status("That tile is not available for development.")
+		return
+	if _is_owned(selected_cell):
+		_set_status("You already own this plot.")
+		return
+	if not _has_road_access(selected_cell):
+		_set_status("Choose a plot beside a road.")
+		return
+	if wallet < LAND_COST:
+		_set_status("Not enough War Bucks. You need 50 WB.")
+		return
+	wallet -= LAND_COST
+	owned_tiles[_cell_key(selected_cell)] = true
+	_set_status("Plot purchased. Choose a business to build here.")
+	_refresh_interface()
+	queue_redraw()
+	_save_game()
+
+
+func _handle_map_tap(screen_position: Vector2) -> void:
+	var cell := _screen_to_cell(screen_position)
+	if not _inside_map(cell):
+		return
+	selected_cell = cell
+	if selected_build_type != "":
+		_attempt_build(cell)
+	else:
+		var business := _business_at(cell)
+		if not business.is_empty():
+			var data: Dictionary = BUSINESS_CATALOG[business["type"]]
+			_set_status("%s · earning %d WB/min. Choose another action or inspect a different plot." % [data["name"], data["income"]])
+		elif _is_owned(cell):
+			_set_status("You own this plot. Select a business to build.")
+		elif _tile_kind(cell) == "grass":
+			_set_status("Available plot. Buy it for 50 WB, or choose a business to buy land and build.")
+		else:
+			_set_status("This tile is %s and cannot be developed." % _tile_kind(cell).replace("_", " "))
+	_refresh_interface()
+	queue_redraw()
+
+
+func _attempt_build(cell: Vector2i) -> void:
+	if _tile_kind(cell) != "grass":
+		_set_status("Businesses can only be built on clear grass plots.")
+		return
+	if not _has_road_access(cell):
+		_set_status("Businesses need road access. Choose a plot beside a road.")
+		return
+	if not _business_at(cell).is_empty():
+		_set_status("There is already a business on this plot.")
+		return
+
+	var data: Dictionary = BUSINESS_CATALOG[selected_build_type]
+	var land_cost := 0 if _is_owned(cell) else LAND_COST
+	var total_cost := int(data["cost"]) + land_cost
+	if wallet < total_cost:
+		_set_status("You need %d WB for the business%s." % [total_cost, " and land" if land_cost > 0 else ""])
+		return
+
+	wallet -= total_cost
+	owned_tiles[_cell_key(cell)] = true
+	businesses.append({
+		"x": cell.x,
+		"y": cell.y,
+		"type": selected_build_type,
+		"built_at": int(Time.get_unix_time_from_system())
+	})
+	var name: String = str(data["name"])
+	selected_build_type = ""
+	_set_status("%s is open for business! It earns %d WB/min." % [name, data["income"]])
+	_refresh_interface()
+	queue_redraw()
+	_save_game()
+
+
+func _has_road_access(cell: Vector2i) -> bool:
+	var neighbours := [
+		cell + Vector2i(1, 0),
+		cell + Vector2i(-1, 0),
+		cell + Vector2i(0, 1),
+		cell + Vector2i(0, -1)
+	]
+	for neighbour in neighbours:
+		if _inside_map(neighbour) and _tile_kind(neighbour) == "road":
+			return true
+	return false
+
+
+func _business_at(cell: Vector2i) -> Dictionary:
+	for business in businesses:
+		if int(business.get("x", -1)) == cell.x and int(business.get("y", -1)) == cell.y:
+			return business
+	return {}
+
+
+func _is_owned(cell: Vector2i) -> bool:
+	return bool(owned_tiles.get(_cell_key(cell), false))
+
+
+func _cell_key(cell: Vector2i) -> String:
+	return "%d,%d" % [cell.x, cell.y]
+
+
+func _inside_map(cell: Vector2i) -> bool:
+	return cell.x >= 0 and cell.y >= 0 and cell.x < GRID_SIZE and cell.y < GRID_SIZE
+
+
+func _cell_description(cell: Vector2i) -> String:
+	return "Tile %d, %d · %s" % [cell.x + 1, cell.y + 1, _tile_kind(cell).replace("_", " ").capitalize()]
+
+
+func _tile_kind(cell: Vector2i) -> String:
+	if abs(cell.x - 10) <= 2 and abs(cell.y - 35) <= 2 and (abs(cell.x - 10) + abs(cell.y - 35) <= 4):
+		return "water"
+
+	var river_x := 39 + roundi(sin(float(cell.y) * 0.22) * 2.0)
+	if cell.x == river_x and cell.y not in [8, 18, 28, 38]:
+		return "water"
+
+	if cell.x in [5, 15, 25, 35, 45] or cell.y in [8, 18, 28, 38]:
+		return "road"
+
+	if (cell.x * 13 + cell.y * 17) % 31 == 0 or (cell.x * 7 + cell.y * 19) % 43 == 0:
+		return "tree"
+	return "grass"
+
+
+func _cell_to_screen(cell: Vector2i) -> Vector2:
+	var centre := Vector2(cell.x - 24.5, cell.y - 24.5)
+	var iso := Vector2((centre.x - centre.y) * TILE_W * 0.5, (centre.x + centre.y) * TILE_H * 0.5)
+	return get_viewport_rect().size * 0.5 + camera_offset + iso * camera_zoom
+
+
+func _screen_to_cell(screen_position: Vector2) -> Vector2i:
+	var relative := (screen_position - get_viewport_rect().size * 0.5 - camera_offset) / camera_zoom
+	var dx := relative.x / (TILE_W * 0.5)
+	var dy := relative.y / (TILE_H * 0.5)
+	var centre_x := (dx + dy) * 0.5
+	var centre_y := (dy - dx) * 0.5
+	return Vector2i(roundi(centre_x + 24.5), roundi(centre_y + 24.5))
+
+
+func _draw() -> void:
+	for diagonal in range(GRID_SIZE * 2 - 1):
+		for x in range(GRID_SIZE):
+			var y := diagonal - x
+			if y < 0 or y >= GRID_SIZE:
+				continue
+			var cell := Vector2i(x, y)
+			var centre := _cell_to_screen(cell)
+			var points := _tile_polygon(centre)
+			draw_colored_polygon(points, _tile_colour(cell))
+			if camera_zoom >= 0.48:
+				draw_polyline(_closed_polygon(points), Color(0.10, 0.20, 0.20, 0.22), maxf(0.7, camera_zoom), true)
+			if _is_owned(cell) and _business_at(cell).is_empty():
+				draw_polyline(_closed_polygon(points), Color("#D7EFA4"), maxf(1.5, 2.0 * camera_zoom), true)
+			if _tile_kind(cell) == "tree":
+				_draw_tree(centre)
+
+	for business in businesses:
+		var cell := Vector2i(int(business["x"]), int(business["y"]))
+		_draw_business(cell, str(business["type"]))
+
+	if _inside_map(selected_cell):
+		draw_polyline(_closed_polygon(_tile_polygon(_cell_to_screen(selected_cell))), Color("#FFE078"), maxf(2.0, 3.0 * camera_zoom), true)
+
+
+func _tile_polygon(centre: Vector2) -> PackedVector2Array:
+	var half_w := TILE_W * 0.5 * camera_zoom
+	var half_h := TILE_H * 0.5 * camera_zoom
+	return PackedVector2Array([
+		centre + Vector2(0, -half_h),
+		centre + Vector2(half_w, 0),
+		centre + Vector2(0, half_h),
+		centre + Vector2(-half_w, 0)
+	])
+
+
+func _closed_polygon(points: PackedVector2Array) -> PackedVector2Array:
+	var closed := points.duplicate()
+	closed.append(points[0])
+	return closed
+
+
+func _tile_colour(cell: Vector2i) -> Color:
+	match _tile_kind(cell):
+		"road":
+			return Color("#657276")
+		"water":
+			return Color("#4B9BAE")
+		"tree":
+			return Color("#668A61")
+		_:
+			var variation := (cell.x * 7 + cell.y * 11) % 5
+			var shades := [Color("#83A96F"), Color("#89AE73"), Color("#7EA36B"), Color("#8BB276"), Color("#85A96E")]
+			return shades[variation]
+
+
+func _draw_tree(centre: Vector2) -> void:
+	var z := camera_zoom
+	draw_rect(Rect2(centre + Vector2(-2, -3) * z, Vector2(4, 10) * z), Color("#72533A"))
+	draw_circle(centre + Vector2(0, -11) * z, 8.5 * z, Color("#315E45"))
+	draw_circle(centre + Vector2(-4, -13) * z, 5.5 * z, Color("#477A50"))
+	draw_circle(centre + Vector2(4, -15) * z, 5.0 * z, Color("#5C8955"))
+
+
+func _draw_business(cell: Vector2i, kind: String) -> void:
+	if not BUSINESS_CATALOG.has(kind):
+		return
+	var centre := _cell_to_screen(cell)
+	var z := camera_zoom
+	var data: Dictionary = BUSINESS_CATALOG[kind]
+	var w := 16.0 * z
+	var ground := PackedVector2Array([
+		centre + Vector2(0, 3) * z,
+		centre + Vector2(w, -5) * z,
+		centre + Vector2(0, -13) * z,
+		centre + Vector2(-w, -5) * z
+	])
+	draw_colored_polygon(ground, Color("#52605A"))
+
+	var height := 25.0 * z
+	var top := PackedVector2Array([
+		ground[0] + Vector2(0, -height),
+		ground[1] + Vector2(0, -height),
+		ground[2] + Vector2(0, -height),
+		ground[3] + Vector2(0, -height)
+	])
+	draw_colored_polygon(PackedVector2Array([ground[0], ground[1], top[1], top[0]]), Color("#A56F49"))
+	draw_colored_polygon(PackedVector2Array([ground[0], ground[3], top[3], top[0]]), Color("#85583F"))
+	draw_colored_polygon(top, data["colour"])
+	draw_polyline(_closed_polygon(top), Color("#F5DCA0"), maxf(0.8, z), true)
+	draw_string(ThemeDB.fallback_font, centre + Vector2(-4 * z, -16 * z), str(data["short"]), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(12 * z)), Color("#172B32"))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				mouse_press_position = event.position
+				mouse_is_dragging = false
+			else:
+				if not mouse_is_dragging:
+					_handle_map_tap(event.position)
+				mouse_is_dragging = false
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_set_zoom(camera_zoom * 1.12)
+		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_set_zoom(camera_zoom / 1.12)
+
+	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		if event.position.distance_to(mouse_press_position) > 5.0:
+			mouse_is_dragging = true
+			camera_offset += event.relative
+			queue_redraw()
+
+	elif event is InputEventScreenTouch:
+		if event.pressed:
+			touch_points[event.index] = event.position
+			touch_starts[event.index] = event.position
+		else:
+			if touch_starts.has(event.index):
+				var start: Vector2 = touch_starts[event.index]
+				if start.distance_to(event.position) < 14.0 and touch_points.size() == 1:
+					_handle_map_tap(event.position)
+			touch_points.erase(event.index)
+			touch_starts.erase(event.index)
+
+	elif event is InputEventScreenDrag:
+		if touch_points.has(event.index):
+			var previous: Vector2 = touch_points[event.index]
+			if touch_points.size() >= 2:
+				var other_index = null
+				for key in touch_points.keys():
+					if key != event.index:
+						other_index = key
+						break
+				if other_index != null:
+					var other_position: Vector2 = touch_points[other_index]
+					var old_distance := previous.distance_to(other_position)
+					var new_distance := event.position.distance_to(other_position)
+					if old_distance > 5.0:
+						_set_zoom(camera_zoom * (new_distance / old_distance))
+			else:
+				camera_offset += event.relative
+			touch_points[event.index] = event.position
+			queue_redraw()
+
+
+func _set_zoom(value: float) -> void:
+	camera_zoom = clampf(value, 0.40, 1.45)
+	queue_redraw()
+
+
+func _save_game() -> void:
+	var now := int(Time.get_unix_time_from_system())
+	var data := {
+		"wallet": wallet,
+		"businesses": businesses,
+		"owned_tiles": owned_tiles.keys(),
+		"saved_at": now
+	}
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file == null:
+		push_warning("City Wars could not save local game data.")
+		return
+	file.store_var(data)
+	file.close()
+
+
+func _load_game() -> void:
+	var now := int(Time.get_unix_time_from_system())
+	if not FileAccess.file_exists(SAVE_PATH):
+		owned_tiles[_cell_key(Vector2i(24, 24))] = true
+		return
+
+	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if file == null:
+		owned_tiles[_cell_key(Vector2i(24, 24))] = true
+		return
+	var data = file.get_var()
+	file.close()
+
+	if not data is Dictionary:
+		owned_tiles[_cell_key(Vector2i(24, 24))] = true
+		return
+
+	wallet = int(data.get("wallet", 500))
+	businesses.clear()
+	for item in data.get("businesses", []):
+		if item is Dictionary:
+			businesses.append(item)
+	owned_tiles.clear()
+	for key in data.get("owned_tiles", []):
+		owned_tiles[str(key)] = true
+
+	if owned_tiles.is_empty() and businesses.is_empty():
+		owned_tiles[_cell_key(Vector2i(24, 24))] = true
+
+	var previous_save := int(data.get("saved_at", now))
+	var elapsed_minutes := clampi(int((now - previous_save) / 60), 0, OFFLINE_CAP_MINUTES)
+	var offline_income := _income_per_minute() * elapsed_minutes
+	if offline_income > 0:
+		wallet += offline_income
+		call_deferred("_set_status", "Welcome back! Your businesses earned %d WB while you were away." % offline_income)
