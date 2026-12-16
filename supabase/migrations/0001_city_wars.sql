@@ -30,7 +30,7 @@ create table if not exists public.city_businesses (
   owner_id uuid not null references public.city_players(id) on delete cascade,
   x integer not null,
   y integer not null,
-  business_type text not null check (business_type in ('hot_dog', 'coffee', 'shop')),
+  business_type text not null check (business_type in ('hot_dog', 'coffee', 'shop', 'cafe', 'diner', 'supermarket', 'hotel', 'warehouse')),
   level integer not null default 1 check (level between 1 and 10),
   security integer not null default 0 check (security between 0 and 2),
   insured boolean not null default false,
@@ -132,7 +132,17 @@ returns integer
 language sql
 immutable
 as $$
-  select case p_type when 'hot_dog' then 2 when 'coffee' then 4 when 'shop' then 6 else 0 end;
+  select case p_type
+    when 'hot_dog' then 2
+    when 'coffee' then 4
+    when 'shop' then 6
+    when 'cafe' then 9
+    when 'diner' then 13
+    when 'supermarket' then 24
+    when 'hotel' then 38
+    when 'warehouse' then 20
+    else 0
+  end;
 $$;
 
 create or replace function public.city_business_income(p_business public.city_businesses)
@@ -435,7 +445,17 @@ declare
   v_business public.city_businesses;
 begin
   if v_uid is null then raise exception 'Authentication required'; end if;
-  v_cost := case p_type when 'hot_dog' then 150 when 'coffee' then 250 when 'shop' then 400 else null end;
+  v_cost := case p_type
+    when 'hot_dog' then 150
+    when 'coffee' then 250
+    when 'shop' then 400
+    when 'cafe' then 700
+    when 'diner' then 1000
+    when 'supermarket' then 2000
+    when 'hotel' then 3800
+    when 'warehouse' then 1800
+    else null
+  end;
   if v_cost is null then raise exception 'Unknown business type'; end if;
 
   select * into v_player from public.city_players where id = v_uid for update;
