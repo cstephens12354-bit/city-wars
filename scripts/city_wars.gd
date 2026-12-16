@@ -30,6 +30,7 @@ var camera_zoom := 0.82
 var wallet_label: Label
 var income_label: Label
 var district_label: Label
+var heat_label: Label
 var status_label: Label
 var selected_label: Label
 
@@ -126,6 +127,11 @@ func _create_interface() -> void:
 	income_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	income_label.custom_minimum_size.x = 155
 	header.add_child(income_label)
+
+	heat_label = _make_label("HEAT 0", 15, Color("#E98B70"))
+	heat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	heat_label.custom_minimum_size.x = 90
+	header.add_child(heat_label)
 
 	var bottom := ColorRect.new()
 	bottom.color = Color("#172B32")
@@ -313,6 +319,9 @@ func _refresh_interface() -> void:
 		wallet_label.text = "%s WB" % _format_number(wallet)
 	if is_instance_valid(income_label):
 		income_label.text = "+%s WB / MIN" % _format_number(_income_per_minute())
+	if is_instance_valid(heat_label):
+		heat_label.text = "HEAT %d" % heat
+		heat_label.add_theme_color_override("font_color", Color("#E98B70") if heat >= 50 else Color("#A7D9AE"))
 	if is_instance_valid(selected_label):
 		if _inside_map(selected_cell):
 			var business := _business_at(selected_cell)
@@ -390,7 +399,8 @@ func _handle_map_tap(screen_position: Vector2) -> void:
 		var rival := _rival_at(cell)
 		if not business.is_empty():
 			var data: Dictionary = BUSINESS_CATALOG[business["type"]]
-			_set_status("%s · earning %d WB/min. Upgrade it or inspect another plot." % [data["name"], _business_income(business)])
+			var cover := "Insured" if bool(business.get("insured", false)) else "Uninsured"
+			_set_status("%s · Level %d · %d WB/min · Security %d · %s." % [data["name"], int(business.get("level", 1)), _business_income(business), int(business.get("security", 0)), cover])
 		elif not rival.is_empty():
 			_set_status("Rival business owned by %s. Select WARS to choose a tactic." % str(rival.get("owner", "Rival")))
 		elif _is_owned(cell):
