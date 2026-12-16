@@ -364,6 +364,12 @@ begin
       select jsonb_agg(jsonb_build_object('x', t.x, 'y', t.y) order by t.y, t.x)
       from public.city_tiles t where t.owner_id = v_uid
     ), '[]'::jsonb),
+    'other_tiles', coalesce((
+      select jsonb_agg(jsonb_build_object('x', t.x, 'y', t.y, 'owner', p.username) order by t.y, t.x)
+      from public.city_tiles t
+      join public.city_players p on p.id = t.owner_id
+      where t.owner_id <> v_uid
+    ), '[]'::jsonb),
     'my_businesses', coalesce((
       select jsonb_agg(to_jsonb(b) order by b.y, b.x)
       from public.city_businesses b where b.owner_id = v_uid
