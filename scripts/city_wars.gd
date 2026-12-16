@@ -53,10 +53,10 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(queue_redraw)
 	_load_game()
 	_seed_rivals()
-	var supabase := get_node_or_null("/root/Supabase")
+	var supabase: Variant = get_node_or_null("/root/Supabase")
 	if supabase != null:
-		supabase.request_succeeded.connect(_on_online_request_succeeded)
-		supabase.request_failed.connect(_on_online_request_failed)
+		supabase.connect("request_succeeded", Callable(self, "_on_online_request_succeeded"))
+		supabase.connect("request_failed", Callable(self, "_on_online_request_failed"))
 	_create_interface()
 	_create_timers()
 	_refresh_interface()
@@ -65,12 +65,16 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
-		_settle_elapsed_income()
+		if not online_mode:
+			_settle_elapsed_income()
 		_save_game()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
-		var earned := _settle_elapsed_income()
-		if earned > 0:
-			_set_status("Welcome back! Your businesses earned %d WB while you were away." % earned)
+		if online_mode:
+			_request_remote_state()
+		else:
+			var earned := _settle_elapsed_income()
+			if earned > 0:
+				_set_status("Welcome back! Your businesses earned %d WB while you were away." % earned)
 		_refresh_interface()
 		queue_redraw()
 		_save_game()
@@ -289,6 +293,8 @@ func _add_action_button(parent: HBoxContainer, caption: String, action: Callable
 
 
 func _on_income_tick() -> void:
+	if online_mode:
+		return
 	var earned := _settle_elapsed_income()
 	_tick_rival_effects()
 	_check_heat_consequences()
@@ -391,6 +397,11 @@ func _buy_selected_plot() -> void:
 	if not _has_road_access(selected_cell):
 		_set_status("Choose a plot beside a road.")
 		return
+	if online_mode:
+		var supabase: Variant = get_node_or_null("/root/Supabase")
+		supabase.call("call_rpc", "buy_city_plot", {"p_x": selected_cell.x, "p_y": selected_cell.y})
+		_set_status("Purchasing your plot in the shared city...")
+		return
 	if wallet < LAND_COST:
 		_set_status("Not enough War Bucks. You need 50 WB.")
 		return
@@ -442,6 +453,12 @@ func _attempt_build(cell: Vector2i) -> void:
 	var data: Dictionary = BUSINESS_CATALOG[selected_build_type]
 	var land_cost := 0 if _is_owned(cell) else LAND_COST
 	var total_cost := int(data["cost"]) + land_cost
+	if online_mode:
+		var supabase: Variant = get_node_or_null("/root/Supabase")
+		supabase.call("call_rpc", "build_city_business", {"p_x": cell.x, "p_y": cell.y, "p_type": selected_build_type})
+		selected_build_type = ""
+		_set_status("Building your business in the shared city...")
+		return
 	if wallet < total_cost:
 		_set_status("You need %d WB for the business%s." % [total_cost, " and land" if land_cost > 0 else ""])
 		return
@@ -924,6 +941,14 @@ func _upgrade_selected_business() -> void:
 	var level := maxi(1, int(business.get("level", 1)))
 	var kind := str(business.get("type", ""))
 	var cost := int(BUSINESS_CATALOG[kind]["cost"]) * level
+	if online_mode:
+		if not business.has("id"):
+			_set_status("This business is not linked to your online account.")
+			return
+		var supabase: Variant = get_node_or_null("/root/Supabase")
+		supabase.call("call_rpc", "upgrade_city_business", {"p_business_id": str(business["id"])})
+		_set_status("Requesting a business upgrade...")
+		return
 	if wallet < cost:
 		_set_status("You need %d WB for this upgrade." % cost)
 		return
@@ -995,6 +1020,15 @@ func _launch_attack(attack_type: String) -> void:
 	if target.is_empty():
 		_set_status("Select a rival business on the map first.")
 		_close_wars_menu()
+		return
+	if online_mode:
+		if not target.has("id"):
+			_set_status("This rival is a local demo rival, not an online player.")
+			return
+		var supabase: Variant = get_node_or_null("/root/Supabase")
+		supabase.call("call_rpc", "attack_city_business", {"p_business_id": str(target["id"]), "p_attack_type": attack_type})
+		_close_wars_menu()
+		_set_status("Sending sabotage order to the shared city...")
 		return
 	var now := int(Time.get_unix_time_from_system())
 	if now - last_attack_time < 60:
@@ -1076,6 +1110,14 @@ func _protect_selected_business() -> void:
 		_set_status("This business already has maximum security.")
 		return
 	var cost := 300 * (level + 1)
+	if online_mode:
+		if not business.has("id"):
+			_set_status("This business is not linked to your online account.")
+			return
+		var supabase: Variant = get_node_or_null("/root/Supabase")
+		supabase.call("call_rpc", "set_city_security", {"p_business_id": str(business["id"])})
+		_set_status("Upgrading online business security...")
+		return
 	if wallet < cost:
 		_set_status("You need %d WB to upgrade security." % cost)
 		return
@@ -1096,6 +1138,14 @@ func _insure_selected_business() -> void:
 		return
 	if bool(business.get("insured", false)):
 		_set_status("This business is already insured.")
+		return
+	if online_mode:
+		if not business.has("id"):
+			_set_status("This business is not linked to your online account.")
+			return
+		var supabase: Variant = get_node_or_null("/root/Supabase")
+		supabase.call("call_rpc", "insure_city_business", {"p_business_id": str(business["id"])})
+		_set_status("Purchasing online business insurance...")
 		return
 	if wallet < 350:
 		_set_status("You need 350 WB for business insurance.")
