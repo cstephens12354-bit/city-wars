@@ -490,7 +490,7 @@ func _has_road_access(cell: Vector2i) -> bool:
 		cell + Vector2i(0, -1)
 	]
 	for neighbour in neighbours:
-		if _inside_map(neighbour) and _tile_kind(neighbour) == "road":
+		if _inside_map(neighbour) and _tile_kind(neighbour) in ["road", "bridge"]:
 			return true
 	return false
 
@@ -1386,7 +1386,10 @@ func _apply_remote_state(data: Variant) -> void:
 	last_attack_time = _timestamp_to_unix(player.get("last_attack_at", null))
 
 	owned_tiles.clear()
-	if player.get("starter_x", null) != null and player.get("starter_y", null) != null:
+	for tile in data.get("my_tiles", []):
+		if tile is Dictionary:
+			owned_tiles[_cell_key(Vector2i(int(tile.get("x", -1)), int(tile.get("y", -1))))] = true
+	if owned_tiles.is_empty() and player.get("starter_x", null) != null and player.get("starter_y", null) != null:
 		owned_tiles[_cell_key(Vector2i(int(player["starter_x"]), int(player["starter_y"])))] = true
 
 	var remote_businesses: Array[Dictionary] = []
