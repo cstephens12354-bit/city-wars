@@ -8,6 +8,8 @@ on:
       - 'project.godot'
       - 'scripts/**'
       - 'scenes/**'
+      - 'assets/**'
+      - 'tests/**'
       - 'export_presets.cfg'
       - '.github/workflows/android-apk.yml'
 
