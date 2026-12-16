@@ -1024,7 +1024,7 @@ func _business_income(business: Dictionary) -> int:
 	var base := int(BUSINESS_CATALOG[kind]["income"])
 	var level := maxi(1, int(business.get("level", 1)))
 	var cell := Vector2i(int(business.get("x", 24)), int(business.get("y", 24)))
-	return int(round(float(base) * (1.0 + float(level - 1) * 0.25) * _location_multiplier(cell)))
+	return int(ceil(float(base) * (1.0 + float(level - 1) * 0.25) * _location_multiplier(cell)))
 
 
 func _location_multiplier(cell: Vector2i) -> float:
