@@ -168,37 +168,38 @@ func _create_interface() -> void:
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(top)
 
+	var compact_layout := get_viewport_rect().size.x < 900
 	var header := HBoxContainer.new()
 	header.anchor_right = 1.0
 	header.anchor_bottom = 1.0
-	header.offset_left = 18
+	header.offset_left = 12
 	header.offset_top = 7
-	header.offset_right = -18
+	header.offset_right = -12
 	header.offset_bottom = -7
-	header.add_theme_constant_override("separation", 18)
+	header.add_theme_constant_override("separation", 6 if compact_layout else 18)
 	top.add_child(header)
 
-	var title := _make_label("CITY WARS", 25, Color("#FFFFFF"))
-	title.custom_minimum_size.x = 190
+	var title := _make_label("CITY WARS", 19 if compact_layout else 25, Color("#FFFFFF"))
+	title.custom_minimum_size.x = 118 if compact_layout else 190
 	header.add_child(title)
 
-	district_label = _make_label("DOWNTOWN  ·  DISTRICT 01", 15, Color("#BCD0D2"))
+	district_label = _make_label("DOWNTOWN  ·  DISTRICT 01", 12 if compact_layout else 15, Color("#BCD0D2"))
 	district_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(district_label)
 
-	wallet_label = _make_label("500 WB", 22, Color("#F4D36B"))
+	wallet_label = _make_label("500 WB", 18 if compact_layout else 22, Color("#F4D36B"))
 	wallet_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	wallet_label.custom_minimum_size.x = 190
+	wallet_label.custom_minimum_size.x = 128 if compact_layout else 190
 	header.add_child(wallet_label)
 
-	income_label = _make_label("+0 WB / MIN", 16, Color("#A7D9AE"))
+	income_label = _make_label("+0 WB / MIN", 12 if compact_layout else 16, Color("#A7D9AE"))
 	income_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	income_label.custom_minimum_size.x = 155
+	income_label.custom_minimum_size.x = 112 if compact_layout else 155
 	header.add_child(income_label)
 
-	heat_label = _make_label("HEAT 0", 15, Color("#E98B70"))
+	heat_label = _make_label("HEAT 0", 12 if compact_layout else 15, Color("#E98B70"))
 	heat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	heat_label.custom_minimum_size.x = 90
+	heat_label.custom_minimum_size.x = 68 if compact_layout else 90
 	header.add_child(heat_label)
 
 	var bottom := ColorRect.new()
@@ -323,9 +324,9 @@ func _make_label(value: String, font_size: int, colour: Color) -> Label:
 func _add_action_button(parent: HBoxContainer, caption: String, action: Callable) -> void:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(112, 66)
+	button.custom_minimum_size = Vector2(104, 62)
 	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_font_size_override("font_size", 12)
 
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color("#2C4B54")
@@ -1369,10 +1370,13 @@ func _show_online_menu() -> void:
 	online_panel.anchor_right = 0.5
 	online_panel.anchor_top = 0.5
 	online_panel.anchor_bottom = 0.5
-	online_panel.offset_left = -260
-	online_panel.offset_right = 260
-	online_panel.offset_top = -285
-	online_panel.offset_bottom = 285
+	var online_view := get_viewport_rect().size
+	var online_width := minf(520.0, online_view.x - 24.0)
+	var online_height := minf(500.0, online_view.y - 24.0)
+	online_panel.offset_left = -online_width * 0.5
+	online_panel.offset_right = online_width * 0.5
+	online_panel.offset_top = -online_height * 0.5
+	online_panel.offset_bottom = online_height * 0.5
 	ui_root.add_child(online_panel)
 
 	var outer := VBoxContainer.new()
@@ -1623,10 +1627,13 @@ func _show_news_menu() -> void:
 	news_panel.anchor_right = 0.5
 	news_panel.anchor_top = 0.5
 	news_panel.anchor_bottom = 0.5
-	news_panel.offset_left = -230
-	news_panel.offset_right = 230
-	news_panel.offset_top = -220
-	news_panel.offset_bottom = 220
+	var news_view := get_viewport_rect().size
+	var news_width := minf(460.0, news_view.x - 24.0)
+	var news_height := minf(440.0, news_view.y - 24.0)
+	news_panel.offset_left = -news_width * 0.5
+	news_panel.offset_right = news_width * 0.5
+	news_panel.offset_top = -news_height * 0.5
+	news_panel.offset_bottom = news_height * 0.5
 	ui_root.add_child(news_panel)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
@@ -1695,10 +1702,13 @@ func _show_leaderboard() -> void:
 	leaderboard_panel.anchor_right = 0.5
 	leaderboard_panel.anchor_top = 0.5
 	leaderboard_panel.anchor_bottom = 0.5
-	leaderboard_panel.offset_left = -235
-	leaderboard_panel.offset_right = 235
-	leaderboard_panel.offset_top = -220
-	leaderboard_panel.offset_bottom = 220
+	var leaderboard_view := get_viewport_rect().size
+	var leaderboard_width := minf(470.0, leaderboard_view.x - 24.0)
+	var leaderboard_height := minf(440.0, leaderboard_view.y - 24.0)
+	leaderboard_panel.offset_left = -leaderboard_width * 0.5
+	leaderboard_panel.offset_right = leaderboard_width * 0.5
+	leaderboard_panel.offset_top = -leaderboard_height * 0.5
+	leaderboard_panel.offset_bottom = leaderboard_height * 0.5
 	ui_root.add_child(leaderboard_panel)
 
 	var outer := VBoxContainer.new()
