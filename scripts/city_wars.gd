@@ -261,9 +261,12 @@ func _add_action_button(parent: HBoxContainer, caption: String, action: Callable
 
 func _on_income_tick() -> void:
 	var earned := _settle_elapsed_income()
+	_tick_rival_effects()
+	heat = maxi(0, heat - 2)
 	if earned > 0:
 		_set_status("Your businesses earned %d War Bucks." % earned)
 	_refresh_interface()
+	queue_redraw()
 	_save_game()
 
 
@@ -292,9 +295,7 @@ func _settle_elapsed_income() -> int:
 func _income_per_minute() -> int:
 	var total := 0
 	for business in businesses:
-		var kind: String = str(business.get("type", ""))
-		if BUSINESS_CATALOG.has(kind):
-			total += int(BUSINESS_CATALOG[kind]["income"])
+		total += _business_income(business)
 	return total
 
 
@@ -397,7 +398,7 @@ func _attempt_build(cell: Vector2i) -> void:
 	if not _has_road_access(cell):
 		_set_status("Businesses need road access. Choose a plot beside a road.")
 		return
-	if not _business_at(cell).is_empty():
+	if not _business_at(cell).is_empty() or not _rival_at(cell).is_empty():
 		_set_status("There is already a business on this plot.")
 		return
 
@@ -519,7 +520,10 @@ func _draw() -> void:
 		var rival_cell := Vector2i(int(rival["x"]), int(rival["y"]))
 		_draw_business(rival_cell, str(rival["type"]))
 		var marker := _cell_to_screen(rival_cell) + Vector2(0, -31 * camera_zoom)
-		draw_circle(marker, maxf(3.0, 4.0 * camera_zoom), Color("#E46B68"))
+		var marker_colour := Color("#E46B68")
+		if int(rival.get("price_until", 0)) > int(Time.get_unix_time_from_system()) or int(rival.get("supply_until", 0)) > int(Time.get_unix_time_from_system()):
+			marker_colour = Color("#E9B95D")
+		draw_circle(marker, maxf(3.0, 4.0 * camera_zoom), marker_colour)
 		if int(rival.get("closed_until", 0)) > int(Time.get_unix_time_from_system()):
 			draw_string(ThemeDB.fallback_font, marker + Vector2(7, -2), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(9, int(12 * camera_zoom)), Color("#FFFFFF"))
 
@@ -582,6 +586,9 @@ func _draw_business(cell: Vector2i, kind: String) -> void:
 	draw_colored_polygon(ground, Color("#52605A"))
 
 	var height := 25.0 * z
+	var own_business := _business_at(cell)
+	if not own_business.is_empty():
+		height += float(maxi(1, int(own_business.get("level", 1))) - 1) * 5.0 * z
 	var top := PackedVector2Array([
 		ground[0] + Vector2(0, -height),
 		ground[1] + Vector2(0, -height),
