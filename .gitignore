@@ -1,0 +1,20 @@
+# Godot generated files
+.godot/
+.import/
+export.cfg
+
+# Android / Gradle outputs
+.android/
+android/.gradle/
+android/build/
+android/app/build/
+
+# Exported packages
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Editor / OS files
+.DS_Store
+Thumbs.db
