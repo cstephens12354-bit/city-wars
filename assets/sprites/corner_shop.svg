@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs><linearGradient id="wall" x2="0" y2="1"><stop stop-color="#9bd0d9"/><stop offset="1" stop-color="#4e8e9f"/></linearGradient><linearGradient id="blue" x2="0" y2="1"><stop stop-color="#3e91cb"/><stop offset="1" stop-color="#1b527f"/></linearGradient></defs>
+<ellipse cx="128" cy="230" rx="102" ry="18" fill="#263d37" opacity=".28"/>
+<path d="M24 188 128 134 232 188 128 245Z" fill="#c7b18b" stroke="#77664e" stroke-width="4"/>
+<path d="M49 130 128 87 128 205 49 164Z" fill="url(#wall)" stroke="#364b50" stroke-width="4"/>
+<path d="M128 87 207 128 207 164 128 205Z" fill="#47788b" stroke="#364b50" stroke-width="4"/>
+<path d="M49 130 128 87 207 128 128 169Z" fill="#dce8e1" stroke="#364b50" stroke-width="4"/>
+<path d="M40 126 128 80 216 126 128 173Z" fill="url(#blue)" stroke="#243e5a" stroke-width="5"/>
+<path d="M59 126 128 90 198 126 128 162Z" fill="#5ea8d3" stroke="#2b5d7a" stroke-width="3"/>
+<path d="M64 143 93 158 93 196 64 181Z" fill="#9dd8df" stroke="#3c5861" stroke-width="3"/>
+<path d="M105 164 124 174 124 210 105 200Z" fill="#d5ad72" stroke="#4b443b" stroke-width="3"/>
+<path d="M138 177 168 161 168 194 138 211Z" fill="#9dd8df" stroke="#3c5861" stroke-width="3"/>
+<path d="M175 158 196 147 196 180 175 191Z" fill="#9dd8df" stroke="#3c5861" stroke-width="3"/>
+<path d="M80 151 94 158 94 169 80 162Z M152 187 163 181 163 193 152 199Z" fill="#eaf5e5"/>
+<path d="M46 126 128 84 213 126 128 168Z" fill="#e5f1e8" opacity=".45"/>
+<path d="M42 125 128 80 215 125" fill="none" stroke="#e9f3ed" stroke-width="5"/>
+<path d="M74 112 184 112 209 125 128 166 48 124Z" fill="#f0ba55" opacity=".9"/>
+<path d="M88 119 128 98 168 119 128 140Z" fill="#286f9f" stroke="#d9edf0" stroke-width="3"/>
+<path d="M101 181 117 189 117 206 101 198Z" fill="#385d6b"/>
+<circle cx="37" cy="205" r="12" fill="#5d8e53"/><circle cx="37" cy="198" r="8" fill="#77ad64"/>
+<circle cx="222" cy="202" r="12" fill="#5d8e53"/><circle cx="222" cy="195" r="8" fill="#77ad64"/>
+</svg>
