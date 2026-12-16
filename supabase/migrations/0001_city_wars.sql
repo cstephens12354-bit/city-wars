@@ -187,7 +187,7 @@ begin
   end if;
 
   v_income := v_income * (0.5 + (p_business.reputation / 200.0));
-  return greatest(0, round(v_income)::integer);
+  return greatest(0, ceil(v_income)::integer);
 end;
 $$;
 
