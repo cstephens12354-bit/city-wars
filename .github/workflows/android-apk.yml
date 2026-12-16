@@ -115,3 +115,119 @@ jobs:
           path: build/CityWars-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+  sql-validation:
+    name: Validate Supabase schema and game RPCs
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: citywars
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d citywars"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Create minimal Supabase Auth test schema
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d citywars -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE EXTENSION IF NOT EXISTS pgcrypto;
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (
+            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb
+          );
+          CREATE OR REPLACE FUNCTION auth.uid()
+          RETURNS uuid
+          LANGUAGE sql
+          STABLE
+          AS $$
+            SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
+          $$;
+          SQL
+
+      - name: Apply complete City Wars migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d citywars -v ON_ERROR_STOP=1 -f supabase/migrations/0001_city_wars.sql
+
+      - name: Exercise player creation and core online RPCs
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d citywars -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO auth.users (id, raw_user_meta_data)
+          VALUES
+            ('00000000-0000-0000-0000-000000000001', '{"username":"TestPlayerOne"}'),
+            ('00000000-0000-0000-0000-000000000002', '{"username":"TestPlayerTwo"}');
+
+          DO $$
+          DECLARE
+            v_one public.city_players;
+            v_two public.city_players;
+            v_one_business uuid;
+            v_two_business uuid;
+            v_state jsonb;
+            v_rankings jsonb;
+          BEGIN
+            SELECT * INTO v_one FROM public.city_players
+            WHERE id = '00000000-0000-0000-0000-000000000001';
+            SELECT * INTO v_two FROM public.city_players
+            WHERE id = '00000000-0000-0000-0000-000000000002';
+
+            IF v_one.starter_x IS NULL OR v_two.starter_x IS NULL THEN
+              RAISE EXCEPTION 'New players must receive a starter plot';
+            END IF;
+
+            UPDATE public.city_players SET war_bucks = 10000
+            WHERE id IN (v_one.id, v_two.id);
+
+            PERFORM set_config('request.jwt.claim.sub', v_one.id::text, true);
+            PERFORM public.city_state();
+            PERFORM public.build_city_business(v_one.starter_x, v_one.starter_y, 'hot_dog');
+            SELECT id INTO v_one_business FROM public.city_businesses WHERE owner_id = v_one.id;
+            PERFORM public.upgrade_city_business(v_one_business);
+            PERFORM public.set_city_security(v_one_business);
+            PERFORM public.insure_city_business(v_one_business);
+
+            PERFORM set_config('request.jwt.claim.sub', v_two.id::text, true);
+            PERFORM public.build_city_business(v_two.starter_x, v_two.starter_y, 'supermarket');
+            SELECT id INTO v_two_business FROM public.city_businesses WHERE owner_id = v_two.id;
+            PERFORM public.city_state();
+
+            PERFORM set_config('request.jwt.claim.sub', v_one.id::text, true);
+            PERFORM public.attack_city_business(v_two_business, 'vandal');
+            v_state := public.city_state();
+            v_rankings := public.city_leaderboard();
+
+            IF jsonb_array_length(v_state -> 'my_businesses') <> 1 THEN
+              RAISE EXCEPTION 'city_state must return the signed-in player businesses';
+            END IF;
+            IF jsonb_array_length(v_state -> 'other_businesses') <> 1 THEN
+              RAISE EXCEPTION 'city_state must return rival businesses';
+            END IF;
+            IF jsonb_array_length(v_state -> 'events') < 4 THEN
+              RAISE EXCEPTION 'Shared city event feed should record game actions';
+            END IF;
+            IF jsonb_array_length(v_rankings) <> 2 THEN
+              RAISE EXCEPTION 'Leaderboard must include both test players';
+            END IF;
+          END;
+          $$;
+
+          SELECT 'CITY WARS DATABASE TESTS PASSED' AS result;
+          SQL
+
