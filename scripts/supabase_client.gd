@@ -23,6 +23,8 @@ func _ready() -> void:
 	add_child(_http)
 	_http.request_completed.connect(_on_request_completed)
 	_load_config()
+	if not refresh_token.is_empty():
+		call_deferred("_restore_session")
 
 
 func is_configured() -> bool:
@@ -67,6 +69,12 @@ func sign_in(email: String, password: String) -> void:
 	_send("auth:login", supabase_url + "/auth/v1/token?grant_type=password", HTTPClient.METHOD_POST, body, false)
 
 
+func _restore_session() -> void:
+	if not _check_configuration() or refresh_token.is_empty():
+		return
+	_send("auth:refresh", supabase_url + "/auth/v1/token?grant_type=refresh_token", HTTPClient.METHOD_POST, {"refresh_token": refresh_token}, false)
+
+
 func call_rpc(function_name: String, arguments: Dictionary = {}) -> void:
 	if not is_authenticated():
 		request_failed.emit("rpc:" + function_name, "Sign in to the City Wars online world first.")
@@ -81,6 +89,7 @@ func sign_out() -> void:
 	access_token = ""
 	refresh_token = ""
 	user_id = ""
+	_save_config()
 	request_succeeded.emit("auth:logout", {})
 
 
@@ -126,16 +135,21 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 		request_failed.emit(operation, _read_error_message(parsed, response_code))
 		return
 
-	if operation == "auth:login" or operation == "auth:signup":
+	if operation == "auth:login" or operation == "auth:signup" or operation == "auth:refresh":
 		if parsed is Dictionary:
 			access_token = str(parsed.get("access_token", ""))
 			refresh_token = str(parsed.get("refresh_token", ""))
 			var user: Variant = parsed.get("user", {})
 			if user is Dictionary:
 				user_id = str(user.get("id", ""))
-			if operation == "auth:login" and access_token.is_empty():
-				request_failed.emit(operation, "Supabase did not return a session. Check email confirmation settings.")
+			if (operation == "auth:login" or operation == "auth:refresh") and access_token.is_empty():
+				access_token = ""
+				refresh_token = ""
+				user_id = ""
+				_save_config()
+				request_failed.emit(operation, "Supabase did not return a valid session. Please sign in again.")
 				return
+			_save_config()
 
 	request_succeeded.emit(operation, parsed)
 
@@ -152,6 +166,8 @@ func _save_config() -> void:
 	var config := ConfigFile.new()
 	config.set_value("supabase", "url", supabase_url)
 	config.set_value("supabase", "anon_key", anon_key)
+	config.set_value("session", "refresh_token", refresh_token)
+	config.set_value("session", "user_id", user_id)
 	config.save(CONFIG_PATH)
 
 
@@ -161,3 +177,5 @@ func _load_config() -> void:
 		return
 	supabase_url = str(config.get_value("supabase", "url", ""))
 	anon_key = str(config.get_value("supabase", "anon_key", ""))
+	refresh_token = str(config.get_value("session", "refresh_token", ""))
+	user_id = str(config.get_value("session", "user_id", ""))
