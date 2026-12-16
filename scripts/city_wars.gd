@@ -137,15 +137,20 @@ func _create_interface() -> void:
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(bottom)
 
+	var action_scroll := ScrollContainer.new()
+	action_scroll.anchor_right = 1.0
+	action_scroll.anchor_bottom = 1.0
+	action_scroll.offset_left = 8
+	action_scroll.offset_top = 8
+	action_scroll.offset_right = -8
+	action_scroll.offset_bottom = -8
+	action_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	action_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bottom.add_child(action_scroll)
+
 	var actions := HBoxContainer.new()
-	actions.anchor_right = 1.0
-	actions.anchor_bottom = 1.0
-	actions.offset_left = 10
-	actions.offset_top = 10
-	actions.offset_right = -10
-	actions.offset_bottom = -10
-	actions.add_theme_constant_override("separation", 9)
-	bottom.add_child(actions)
+	actions.add_theme_constant_override("separation", 7)
+	action_scroll.add_child(actions)
 
 	_add_action_button(actions, "BUY PLOT\n50 WB", _buy_selected_plot)
 	_add_action_button(actions, "HOT DOG\n150 WB", _select_build_mode.bind("hot_dog"))
@@ -172,25 +177,26 @@ func _create_interface() -> void:
 	status_label = _make_label("Welcome to City Wars. Select a plot or choose a business to build.", 16, Color("#FFFFFF"))
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	status_label.anchor_left = 0.5
-	status_label.anchor_right = 0.5
+	status_label.anchor_left = 0.04
+	status_label.anchor_right = 0.96
 	status_label.anchor_top = 1.0
 	status_label.anchor_bottom = 1.0
-	status_label.offset_left = -390
+	status_label.offset_left = 0
 	status_label.offset_top = -151
-	status_label.offset_right = 390
+	status_label.offset_right = 0
 	status_label.offset_bottom = -112
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ui.add_child(status_label)
 
 	selected_label = _make_label("", 14, Color("#F7E7AD"))
 	selected_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	selected_label.anchor_left = 0.5
-	selected_label.anchor_right = 0.5
+	selected_label.anchor_left = 0.08
+	selected_label.anchor_right = 0.92
 	selected_label.anchor_top = 0.0
 	selected_label.anchor_bottom = 0.0
-	selected_label.offset_left = -300
+	selected_label.offset_left = 0
 	selected_label.offset_top = 83
-	selected_label.offset_right = 300
+	selected_label.offset_right = 0
 	selected_label.offset_bottom = 108
 	ui.add_child(selected_label)
 
@@ -232,10 +238,9 @@ func _make_label(value: String, font_size: int, colour: Color) -> Label:
 func _add_action_button(parent: HBoxContainer, caption: String, action: Callable) -> void:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(145, 68)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size = Vector2(112, 66)
 	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	button.add_theme_font_size_override("font_size", 16)
+	button.add_theme_font_size_override("font_size", 13)
 
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color("#2C4B54")
