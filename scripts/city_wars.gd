@@ -28,6 +28,8 @@ var network_inputs: Dictionary = {}
 var online_mode := false
 var remote_refresh_timer: Timer
 var news_panel: PanelContainer
+var leaderboard_panel: PanelContainer
+var leaderboard_list: VBoxContainer
 var activity_events: Array[Dictionary] = []
 var selected_cell := Vector2i(-1, -1)
 var selected_build_type := ""
@@ -189,6 +191,7 @@ func _create_interface() -> void:
 	_add_action_button(actions, "WARS", _show_wars_menu)
 	_add_action_button(actions, "ONLINE", _show_online_menu)
 	_add_action_button(actions, "NEWS", _show_news_menu)
+	_add_action_button(actions, "RANK", _show_leaderboard)
 	_add_action_button(actions, "CANCEL", _cancel_build_mode)
 
 	var zoom_controls := VBoxContainer.new()
@@ -1340,11 +1343,11 @@ func _request_remote_state() -> void:
 
 func _on_online_request_succeeded(operation: String, data: Variant) -> void:
 	match operation:
-		"auth:login":
+		"auth:login", "auth:refresh":
 			online_mode = true
 			if is_instance_valid(remote_refresh_timer):
 				remote_refresh_timer.start()
-				remote_refresh_timer.timeout.emit()
+			_request_remote_state()
 			_set_online_status("Signed in. Loading the shared city...")
 		"auth:signup":
 			var supabase: Variant = get_node_or_null("/root/Supabase")
@@ -1364,6 +1367,8 @@ func _on_online_request_succeeded(operation: String, data: Variant) -> void:
 		"rpc:city_state":
 			_apply_remote_state(data)
 			_set_online_status("Connected to the persistent shared city.")
+		"rpc:city_leaderboard":
+			_render_leaderboard(data)
 		_:
 			if operation.begins_with("rpc:"):
 				_set_status("Online action completed. Refreshing city state...")
@@ -1372,8 +1377,12 @@ func _on_online_request_succeeded(operation: String, data: Variant) -> void:
 
 func _on_online_request_failed(operation: String, message: String) -> void:
 	_set_online_status(message)
-	if operation == "auth:login":
+	if operation == "auth:login" or operation == "auth:refresh":
 		online_mode = false
+		if operation == "auth:refresh":
+			var supabase: Variant = get_node_or_null("/root/Supabase")
+			if supabase != null:
+				supabase.call("sign_out")
 
 
 func _timestamp_to_unix(value: Variant) -> int:
@@ -1428,7 +1437,13 @@ func _apply_remote_state(data: Variant) -> void:
 				rival["reputation_until"] = effect_until
 			remote_rivals.append(rival)
 	rival_businesses = remote_rivals
+	activity_events.clear()
+	for event_row in data.get("events", []):
+		if event_row is Dictionary:
+			activity_events.append(event_row.duplicate(true))
 	_refresh_interface()
+	if is_instance_valid(news_panel):
+		_refresh_news_panel()
 	queue_redraw()
 	_save_game()
 
@@ -1515,4 +1530,85 @@ func _close_news_menu() -> void:
 	if is_instance_valid(news_panel):
 		news_panel.queue_free()
 		news_panel = null
+
+
+
+func _show_leaderboard() -> void:
+	if is_instance_valid(leaderboard_panel):
+		leaderboard_panel.queue_free()
+		leaderboard_panel = null
+	leaderboard_panel = PanelContainer.new()
+	leaderboard_panel.anchor_left = 0.5
+	leaderboard_panel.anchor_right = 0.5
+	leaderboard_panel.anchor_top = 0.5
+	leaderboard_panel.anchor_bottom = 0.5
+	leaderboard_panel.offset_left = -235
+	leaderboard_panel.offset_right = 235
+	leaderboard_panel.offset_top = -220
+	leaderboard_panel.offset_bottom = 220
+	ui_root.add_child(leaderboard_panel)
+
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	leaderboard_panel.add_child(outer)
+	outer.add_child(_make_label("CITY RANKINGS", 22, Color("#F4D36B")))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(scroll)
+	leaderboard_list = VBoxContainer.new()
+	leaderboard_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	leaderboard_list.add_theme_constant_override("separation", 7)
+	scroll.add_child(leaderboard_list)
+	var close := Button.new()
+	close.text = "CLOSE"
+	close.custom_minimum_size.y = 42
+	close.pressed.connect(_close_leaderboard)
+	outer.add_child(close)
+
+	if online_mode:
+		_add_leaderboard_line("Loading the shared city rankings...", Color("#D8E4E6"))
+		var supabase: Variant = get_node_or_null("/root/Supabase")
+		supabase.call("call_rpc", "city_leaderboard", {})
+	else:
+		_add_leaderboard_line("LOCAL DEMO · AI rivals are not real players", Color("#E9B95D"))
+		_add_leaderboard_line("1. You · %s WB cash · %d businesses" % [_format_number(wallet), businesses.size()], Color("#FFFFFF"))
+		_add_leaderboard_line("2. Mason's Markets · 2 demo businesses", Color("#D8E4E6"))
+		_add_leaderboard_line("3. Harbour Group · 2 demo businesses", Color("#D8E4E6"))
+		_add_leaderboard_line("4. Fox & Co. · 2 demo businesses", Color("#D8E4E6"))
+
+
+func _add_leaderboard_line(value: String, colour: Color) -> void:
+	if not is_instance_valid(leaderboard_list):
+		return
+	var label := _make_label(value, 14, colour)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	leaderboard_list.add_child(label)
+
+
+func _render_leaderboard(data: Variant) -> void:
+	if not is_instance_valid(leaderboard_list):
+		return
+	for child in leaderboard_list.get_children():
+		leaderboard_list.remove_child(child)
+		child.queue_free()
+	if not data is Array or data.is_empty():
+		_add_leaderboard_line("No businesses have been ranked yet.", Color("#D8E4E6"))
+		return
+	var position := 1
+	for row in data:
+		if not row is Dictionary:
+			continue
+		var username := str(row.get("username", "Player"))
+		var net_worth := int(row.get("net_worth", row.get("war_bucks", 0)))
+		var count := int(row.get("business_count", 0))
+		var line := "%d. %s · %s WB · %d businesses" % [position, username, _format_number(net_worth), count]
+		_add_leaderboard_line(line, Color("#F4D36B") if position == 1 else Color("#FFFFFF"))
+		position += 1
+
+
+func _close_leaderboard() -> void:
+	if is_instance_valid(leaderboard_panel):
+		leaderboard_panel.queue_free()
+		leaderboard_panel = null
+		leaderboard_list = null
 
