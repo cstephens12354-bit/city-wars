@@ -1,36 +1,46 @@
 # City Wars
 
-Android-first isometric business strategy game.
+Android-first, landscape, isometric business strategy game.
 
-## Prototype 0.1
+## Prototype 0.1 — Living City
 
-This is a single-device Godot prototype focused on:
-- A 50 x 50 isometric city grid.
-- Roads, water, parkland, trees and selectable plots.
-- Touch-friendly pan, pinch zoom and tile selection.
-- Starter businesses and a War Bucks economy.
-- Local saving and capped offline earnings.
+The first playable milestone is a single-device Godot prototype:
+- 50 × 50 isometric city grid.
+- Roads, river, pond, tree cover and selectable land.
+- Touch drag, pinch zoom and on-screen zoom controls.
+- Three starter businesses and a War Bucks economy.
+- Local persistence and eight-hour capped offline earnings.
+- Landscape Android orientation and package ID `com.citywars.game`.
 
-Shared multiplayer, accounts, server-authoritative earnings, sabotage, alliances and push notifications are later milestones.
+**Not implemented yet:** online accounts, shared multiplayer, server-authoritative economy, sabotage, alliances, push notifications and live city synchronisation. These are subsequent milestones.
 
-## Run
+## Run on desktop
 
-Open this folder in Godot 4.x Standard (not the .NET build), import `project.godot`, and run the main scene.
+1. Install [Godot 4.8 Standard](https://godotengine.org/download/archive/4.8-stable/) (not the .NET build).
+2. Clone this repository.
+3. Import `project.godot`.
+4. Press F6/F5 or run the main scene.
 
-## Android
+## Build for Android
 
-The project is intended for landscape Android devices. Configure the Android SDK, Java SDK and Godot Android export template, then export a debug APK. Package identifier: `com.citywars.game`.
+Install the Godot 4.8 export templates, OpenJDK 17 and the Android SDK. Current Godot Android setup uses Android SDK Platform 36, Build Tools 36.1.0, Platform Tools, Command-line Tools, NDK 29.0.14206865 and CMake 3.22.1. Set the Java SDK and Android SDK paths in Godot Editor Settings, then add/select an Android export preset and export a debug APK for device testing.
+
+Official setup guide: https://docs.godotengine.org/en/latest/tutorials/export/exporting_for_android.html
+
+A release APK/AAB needs a release signing key. Do not commit signing keys or passwords to this repository.
 
 ## Controls
 
-- Drag one finger to pan.
+- Drag with one finger to pan.
 - Pinch two fingers to zoom.
-- Tap a tile to select it.
-- Select a business from the build bar, then tap a valid plot to construct it.
+- Use the on-screen +/− buttons for zoom.
+- Tap a tile to inspect it.
+- Select a business from the bottom bar, then tap a clear grass plot beside a road to build.
+- Use **Buy Plot** to purchase an empty plot without constructing immediately.
 
-## Economy
+## Starting economy
 
-Starting wallet: 500 WB. One free starter plot. Unowned plots cost 50 WB.
+Starting wallet: **500 WB**. One free starter plot. Additional land costs 50 WB per tile.
 
 | Business | Cost | Earnings |
 |---|---:|---:|
@@ -38,14 +48,27 @@ Starting wallet: 500 WB. One free starter plot. Unowned plots cost 50 WB.
 | Coffee Cart | 250 WB | 4 WB/min |
 | Corner Shop | 400 WB | 6 WB/min |
 
-Offline earnings are banked for up to eight hours.
+Income is calculated from elapsed real time. The first prototype banks up to eight hours of offline earnings.
+
+## Project structure
+
+- `project.godot` — Godot project settings.
+- `scenes/main.tscn` — main scene.
+- `scripts/city_wars.gd` — procedural city rendering, touch input, UI, economy and local save logic.
+- `.gitignore` — ignores editor caches and local build outputs.
 
 ## Roadmap
 
-1. 0.1 — Living city and local economy.
-2. 0.2 — Business upgrades, demand and districts.
-3. 0.3 — Backend, accounts and shared city state.
-4. 0.4 — Balanced sabotage, defence and notifications.
-5. 1.0 — Alliances, leaderboards, polish and release preparation.
+1. **0.1 — Living city:** isometric map, touch controls, first businesses, local economy and save.
+2. **0.2 — Business management:** upgrades, richer catalogue, location demand and districts.
+3. **0.3 — Multiplayer foundation:** backend, accounts, server-authoritative wallet and shared city state.
+4. **0.4 — City Wars:** balanced sabotage, cooldowns, Heat, defence, insurance and activity feed.
+5. **1.0 — Release candidate:** alliances, leaderboards, polish, testing and Play Store readiness.
 
-No pay-to-win mechanics are planned.
+## Design principles
+
+- Android-first; landscape-first.
+- No pay-to-win mechanics.
+- Server-authoritative economy before public multiplayer.
+- No permanent destruction of player businesses.
+- Keep the game playable and understandable on a phone.
