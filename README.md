@@ -14,7 +14,7 @@ The first playable milestone is a single-device Godot prototype:
 
 The game now also contains business upgrades, AI demo rivals, balanced sabotage, Heat, security, insurance and a local city news feed.
 
-The optional Supabase integration provides authentication, a shared 50 × 50 city, server-authoritative War Bucks, land ownership, business management, sabotage RPCs, shared city news and rankings. A Supabase project must be configured before real players can share one world. Live push updates, alliances and push notifications remain later milestones.
+The optional Supabase integration provides authentication, a shared 50 × 50 city, server-authoritative War Bucks, land ownership, business management, sabotage RPCs, shared city news, rankings, a 24-hour new-player shield and a 10-minute per-business attack cooldown. A Supabase project must be configured before real players can share one world. Live push updates, alliances and push notifications remain later milestones.
 
 See [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for the zero-cost test setup.
 
