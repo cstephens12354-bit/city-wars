@@ -10,7 +10,12 @@ const OFFLINE_CAP_MINUTES := 480
 const BUSINESS_CATALOG := {
 	"hot_dog": {"name": "Hot Dog Stand", "short": "H", "cost": 150, "income": 2, "colour": Color("#E6A23C")},
 	"coffee": {"name": "Coffee Cart", "short": "C", "cost": 250, "income": 4, "colour": Color("#B77B54")},
-	"shop": {"name": "Corner Shop", "short": "S", "cost": 400, "income": 6, "colour": Color("#6E9BC9")}
+	"shop": {"name": "Corner Shop", "short": "S", "cost": 400, "income": 6, "colour": Color("#6E9BC9")},
+	"cafe": {"name": "Corner Cafe", "short": "CA", "cost": 700, "income": 9, "colour": Color("#A8754D")},
+	"diner": {"name": "City Diner", "short": "D", "cost": 1000, "income": 13, "colour": Color("#D65E4E")},
+	"supermarket": {"name": "Supermarket", "short": "SM", "cost": 2000, "income": 24, "colour": Color("#4A9B70")},
+	"hotel": {"name": "City Hotel", "short": "HT", "cost": 3800, "income": 38, "colour": Color("#4D88B5")},
+	"warehouse": {"name": "Warehouse", "short": "WH", "cost": 1800, "income": 20, "colour": Color("#82959B")}
 }
 
 var terrain_map: Array = []
@@ -90,6 +95,11 @@ func _load_visual_assets() -> void:
 		"hot_dog": "res://assets/sprites/hot_dog_stand.svg",
 		"coffee": "res://assets/sprites/coffee_cart.svg",
 		"shop": "res://assets/sprites/corner_shop.svg",
+		"cafe": "res://assets/sprites/cafe.svg",
+		"diner": "res://assets/sprites/diner.svg",
+		"supermarket": "res://assets/sprites/supermarket.svg",
+		"hotel": "res://assets/sprites/hotel.svg",
+		"warehouse": "res://assets/sprites/warehouse.svg",
 		"tree": "res://assets/sprites/tree.svg",
 		"bridge": "res://assets/sprites/bridge.svg",
 		"pond": "res://assets/sprites/pond.svg",
@@ -221,6 +231,11 @@ func _create_interface() -> void:
 	_add_action_button(actions, "HOT DOG\n150 WB", _select_build_mode.bind("hot_dog"))
 	_add_action_button(actions, "COFFEE\n250 WB", _select_build_mode.bind("coffee"))
 	_add_action_button(actions, "CORNER SHOP\n400 WB", _select_build_mode.bind("shop"))
+	_add_action_button(actions, "CAFE\n700 WB", _select_build_mode.bind("cafe"))
+	_add_action_button(actions, "DINER\n1,000 WB", _select_build_mode.bind("diner"))
+	_add_action_button(actions, "SUPERMARKET\n2,000 WB", _select_build_mode.bind("supermarket"))
+	_add_action_button(actions, "HOTEL\n3,800 WB", _select_build_mode.bind("hotel"))
+	_add_action_button(actions, "WAREHOUSE\n1,800 WB", _select_build_mode.bind("warehouse"))
 	_add_action_button(actions, "UPGRADE", _upgrade_selected_business)
 	_add_action_button(actions, "SECURITY", _protect_selected_business)
 	_add_action_button(actions, "INSURE", _insure_selected_business)
