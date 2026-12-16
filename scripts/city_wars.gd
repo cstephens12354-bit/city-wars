@@ -610,7 +610,7 @@ func _tile_colour(cell: Vector2i) -> Color:
 
 func _draw_tree(centre: Vector2) -> void:
 	var z := camera_zoom
-	draw_polygon(PackedVector2Array([centre + Vector2(-9, 0) * z, centre + Vector2(0, -5) * z, centre + Vector2(9, 0) * z, centre + Vector2(0, 5) * z]), PackedColorArray([Color("#647B50")]))
+	draw_colored_polygon(PackedVector2Array([centre + Vector2(-9, 0) * z, centre + Vector2(0, -5) * z, centre + Vector2(9, 0) * z, centre + Vector2(0, 5) * z]), Color("#647B50"))
 	draw_rect(Rect2(centre + Vector2(-2, -4) * z, Vector2(4, 12) * z), Color("#76543A"))
 	draw_circle(centre + Vector2(0, -13) * z, 10.0 * z, Color("#315E45"))
 	draw_circle(centre + Vector2(-5, -16) * z, 6.5 * z, Color("#477A50"))
@@ -756,7 +756,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if other_index != null:
 					var other_position: Vector2 = touch_points[other_index]
 					var old_distance := previous.distance_to(other_position)
-					var new_distance := event.position.distance_to(other_position)
+					var new_distance: float = event.position.distance_to(other_position)
 					if old_distance > 5.0:
 						_set_zoom(camera_zoom * (new_distance / old_distance))
 			else:
