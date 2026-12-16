@@ -12,7 +12,11 @@ The first playable milestone is a single-device Godot prototype:
 - Local persistence and eight-hour capped offline earnings.
 - Landscape Android orientation and package ID `com.citywars.game`.
 
-**Not implemented yet:** online accounts, shared multiplayer, server-authoritative economy, sabotage, alliances, push notifications and live city synchronisation. These are subsequent milestones.
+The game now also contains business upgrades, AI demo rivals, balanced sabotage, Heat, security, insurance and a local city news feed.
+
+The optional Supabase integration provides authentication, a shared 50 × 50 city, server-authoritative War Bucks, land ownership, business management, sabotage RPCs, shared city news and rankings. A Supabase project must be configured before real players can share one world. Live push updates, alliances and push notifications remain later milestones.
+
+See [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for the zero-cost test setup.
 
 ## Run on desktop
 
@@ -60,10 +64,10 @@ Income is calculated from elapsed real time. The first prototype banks up to eig
 ## Roadmap
 
 1. **0.1 — Living city:** isometric map, touch controls, first businesses, local economy and save.
-2. **0.2 — Business management:** upgrades, richer catalogue, location demand and districts.
-3. **0.3 — Multiplayer foundation:** backend, accounts, server-authoritative wallet and shared city state.
-4. **0.4 — City Wars:** balanced sabotage, cooldowns, Heat, defence, insurance and activity feed.
-5. **1.0 — Release candidate:** alliances, leaderboards, polish, testing and Play Store readiness.
+2. **0.2 — Online world:** create the Supabase Free project, apply the SQL migration, and test two accounts in the shared city.
+3. **0.3 — City competition:** complete activity feed, leaderboards, player profiles and richer business management.
+4. **0.4 — Social systems:** alliances, district control, auctions and notifications.
+5. **1.0 — Release candidate:** device testing, balance, accessibility, security review, signed Android App Bundle and Play Store readiness.
 
 ## Design principles
 
