@@ -162,10 +162,19 @@ declare
   v_x integer;
   v_y integer;
 begin
-  v_username := coalesce(
-    nullif(trim(new.raw_user_meta_data ->> 'username'), ''),
-    'Player-' || substr(replace(new.id::text, '-', ''), 1, 6)
-  );
+  v_username := lower(regexp_replace(
+    coalesce(
+      nullif(trim(new.raw_user_meta_data ->> 'username'), ''),
+      'Player-' || substr(replace(new.id::text, '-', ''), 1, 6)
+    ),
+    '[^a-zA-Z0-9_-]', '', 'g'
+  ));
+  if length(v_username) < 3 then
+    v_username := 'player-' || substr(replace(new.id::text, '-', ''), 1, 6);
+  end if;
+  if exists (select 1 from public.city_players p where p.username = v_username) then
+    v_username := left(v_username, 18) || '-' || substr(replace(new.id::text, '-', ''), 1, 6);
+  end if;
 
   insert into public.city_players(id, username)
   values (new.id, v_username)
@@ -257,6 +266,10 @@ begin
 
   return jsonb_build_object(
     'player', to_jsonb(v_player),
+    'my_tiles', coalesce((
+      select jsonb_agg(jsonb_build_object('x', t.x, 'y', t.y) order by t.y, t.x)
+      from public.city_tiles t where t.owner_id = v_uid
+    ), '[]'::jsonb),
     'my_businesses', coalesce((
       select jsonb_agg(to_jsonb(b) order by b.y, b.x)
       from public.city_businesses b where b.owner_id = v_uid
