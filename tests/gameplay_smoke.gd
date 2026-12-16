@@ -1,6 +1,13 @@
 extends SceneTree
 
 const CITY_SCRIPT = preload("res://scripts/city_wars.gd")
+var failures := 0
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error("TEST FAILURE: " + message)
 
 
 func _initialize() -> void:
@@ -12,7 +19,7 @@ func _run_gameplay_tests() -> void:
 	root.add_child(game)
 	await process_frame
 
-	assert(game.terrain_map.size() == 50, "City map must contain 50 rows.")
+	_check(game.terrain_map.size() == 50, "City map must contain 50 rows.")
 	assert(game.terrain_map[0].size() == 50, "City map must contain 50 columns.")
 	assert(game.visual_textures.size() >= 8, "The isometric sprite assets should load.")
 	assert(game.visual_textures.has("supermarket"), "The supermarket sprite should be available.")
@@ -85,5 +92,9 @@ func _run_gameplay_tests() -> void:
 	assert(not reloaded.activity_events.is_empty(), "City news must survive save/reload.")
 
 	game.queue_free()
-	print("CITY WARS GAMEPLAY TESTS PASSED")
-	quit(0)
+	if failures == 0:
+		print("CITY WARS GAMEPLAY TESTS PASSED")
+		quit(0)
+	else:
+		push_error("CITY WARS GAMEPLAY TESTS FAILED: %d" % failures)
+		quit(1)
