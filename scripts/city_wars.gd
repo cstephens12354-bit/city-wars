@@ -22,6 +22,7 @@ var terrain_map: Array = []
 var visual_textures: Dictionary = {}
 var wallet: int = 500
 var owned_tiles: Dictionary = {}
+var rival_owned_tiles: Dictionary = {}
 var businesses: Array[Dictionary] = []
 var rival_businesses: Array[Dictionary] = []
 var heat: int = 0
@@ -495,6 +496,8 @@ func _handle_map_tap(screen_position: Vector2) -> void:
 			_set_status("Rival business owned by %s. Select WARS to choose a tactic." % str(rival.get("owner", "Rival")))
 		elif _is_owned(cell):
 			_set_status("You own this plot. Select a business to build.")
+		elif rival_owned_tiles.has(_cell_key(cell)):
+			_set_status("This plot belongs to %s. Choose another location." % str(rival_owned_tiles[_cell_key(cell)]))
 		elif _tile_kind(cell) == "grass":
 			_set_status("Available plot. Buy it for 50 WB, or choose a business to buy land and build.")
 		else:
@@ -662,6 +665,8 @@ func _draw() -> void:
 					_draw_park_path(centre)
 			if _is_owned(cell) and _business_at(cell).is_empty():
 				draw_polyline(_closed_polygon(points), Color("#D7EFA4"), maxf(1.5, 2.0 * camera_zoom), true)
+			elif rival_owned_tiles.has(_cell_key(cell)) and _business_at(cell).is_empty():
+				draw_polyline(_closed_polygon(points), Color("#D77B68"), maxf(1.5, 2.0 * camera_zoom), true)
 
 	for y in range(GRID_SIZE):
 		for x in range(GRID_SIZE):
@@ -1567,6 +1572,10 @@ func _apply_remote_state(data: Variant) -> void:
 	for tile in data.get("my_tiles", []):
 		if tile is Dictionary:
 			owned_tiles[_cell_key(Vector2i(int(tile.get("x", -1)), int(tile.get("y", -1))))] = true
+	rival_owned_tiles.clear()
+	for tile in data.get("other_tiles", []):
+		if tile is Dictionary:
+			rival_owned_tiles[_cell_key(Vector2i(int(tile.get("x", -1)), int(tile.get("y", -1))))] = str(tile.get("owner", "Rival"))
 	if owned_tiles.is_empty() and player.get("starter_x", null) != null and player.get("starter_y", null) != null:
 		owned_tiles[_cell_key(Vector2i(int(player["starter_x"]), int(player["starter_y"])))] = true
 
