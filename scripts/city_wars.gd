@@ -16,6 +16,11 @@ const BUSINESS_CATALOG := {
 var wallet: int = 500
 var owned_tiles: Dictionary = {}
 var businesses: Array[Dictionary] = []
+var rival_businesses: Array[Dictionary] = []
+var heat: int = 0
+var last_attack_time: int = 0
+var ui_root: Control
+var wars_panel: PanelContainer
 var selected_cell := Vector2i(-1, -1)
 var selected_build_type := ""
 var camera_offset := Vector2(0, -12)
@@ -40,6 +45,7 @@ var last_income_tick: int = 0
 func _ready() -> void:
 	get_viewport().size_changed.connect(queue_redraw)
 	_load_game()
+	_seed_rivals()
 	_create_interface()
 	_create_timers()
 	_refresh_interface()
@@ -80,6 +86,7 @@ func _create_interface() -> void:
 	var ui := Control.new()
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(ui)
+	ui_root = ui
 
 	var top := ColorRect.new()
 	top.color = Color("#172B32")
@@ -144,6 +151,8 @@ func _create_interface() -> void:
 	_add_action_button(actions, "HOT DOG\n150 WB", _select_build_mode.bind("hot_dog"))
 	_add_action_button(actions, "COFFEE\n250 WB", _select_build_mode.bind("coffee"))
 	_add_action_button(actions, "CORNER SHOP\n400 WB", _select_build_mode.bind("shop"))
+	_add_action_button(actions, "UPGRADE", _upgrade_selected_business)
+	_add_action_button(actions, "WARS", _show_wars_menu)
 	_add_action_button(actions, "CANCEL", _cancel_build_mode)
 
 	var zoom_controls := VBoxContainer.new()
@@ -297,8 +306,12 @@ func _refresh_interface() -> void:
 	if is_instance_valid(selected_label):
 		if _inside_map(selected_cell):
 			var business := _business_at(selected_cell)
+			var rival := _rival_at(selected_cell)
 			if not business.is_empty():
-				selected_label.text = "%s  ·  %s WB/min" % [str(BUSINESS_CATALOG[business["type"]]["name"]), str(BUSINESS_CATALOG[business["type"]]["income"])]
+				var level := int(business.get("level", 1))
+				selected_label.text = "%s  ·  Level %d  ·  %s WB/min" % [str(BUSINESS_CATALOG[business["type"]]["name"]), level, str(_business_income(business))]
+			elif not rival.is_empty():
+				selected_label.text = "%s · Rival business · Select WARS to attack" % str(rival.get("owner", "Rival"))
 			elif _is_owned(selected_cell):
 				selected_label.text = "Owned plot  ·  %s" % _cell_description(selected_cell)
 			else:
@@ -361,9 +374,12 @@ func _handle_map_tap(screen_position: Vector2) -> void:
 		_attempt_build(cell)
 	else:
 		var business := _business_at(cell)
+		var rival := _rival_at(cell)
 		if not business.is_empty():
 			var data: Dictionary = BUSINESS_CATALOG[business["type"]]
-			_set_status("%s · earning %d WB/min. Choose another action or inspect a different plot." % [data["name"], data["income"]])
+			_set_status("%s · earning %d WB/min. Upgrade it or inspect another plot." % [data["name"], _business_income(business)])
+		elif not rival.is_empty():
+			_set_status("Rival business owned by %s. Select WARS to choose a tactic." % str(rival.get("owner", "Rival")))
 		elif _is_owned(cell):
 			_set_status("You own this plot. Select a business to build.")
 		elif _tile_kind(cell) == "grass":
@@ -398,6 +414,9 @@ func _attempt_build(cell: Vector2i) -> void:
 		"x": cell.x,
 		"y": cell.y,
 		"type": selected_build_type,
+		"level": 1,
+		"security": 0,
+		"insured": false,
 		"built_at": int(Time.get_unix_time_from_system())
 	})
 	var name: String = str(data["name"])
@@ -495,6 +514,14 @@ func _draw() -> void:
 	for business in businesses:
 		var cell := Vector2i(int(business["x"]), int(business["y"]))
 		_draw_business(cell, str(business["type"]))
+
+	for rival in rival_businesses:
+		var rival_cell := Vector2i(int(rival["x"]), int(rival["y"]))
+		_draw_business(rival_cell, str(rival["type"]))
+		var marker := _cell_to_screen(rival_cell) + Vector2(0, -31 * camera_zoom)
+		draw_circle(marker, maxf(3.0, 4.0 * camera_zoom), Color("#E46B68"))
+		if int(rival.get("closed_until", 0)) > int(Time.get_unix_time_from_system()):
+			draw_string(ThemeDB.fallback_font, marker + Vector2(7, -2), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(9, int(12 * camera_zoom)), Color("#FFFFFF"))
 
 	if _inside_map(selected_cell):
 		draw_polyline(_closed_polygon(_tile_polygon(_cell_to_screen(selected_cell))), Color("#FFE078"), maxf(2.0, 3.0 * camera_zoom), true)
@@ -632,7 +659,10 @@ func _save_game() -> void:
 	var data := {
 		"wallet": wallet,
 		"businesses": businesses,
+		"rival_businesses": rival_businesses,
 		"owned_tiles": owned_tiles.keys(),
+		"heat": heat,
+		"last_attack_time": last_attack_time,
 		"saved_at": now,
 		"last_income_tick": last_income_tick
 	}
@@ -666,7 +696,19 @@ func _load_game() -> void:
 	businesses.clear()
 	for item in data.get("businesses", []):
 		if item is Dictionary:
+			if not item.has("level"):
+				item["level"] = 1
+			if not item.has("security"):
+				item["security"] = 0
+			if not item.has("insured"):
+				item["insured"] = false
 			businesses.append(item)
+	rival_businesses.clear()
+	for rival_item in data.get("rival_businesses", []):
+		if rival_item is Dictionary:
+			rival_businesses.append(rival_item)
+	heat = int(data.get("heat", 0))
+	last_attack_time = int(data.get("last_attack_time", 0))
 	owned_tiles.clear()
 	for key in data.get("owned_tiles", []):
 		owned_tiles[str(key)] = true
@@ -678,3 +720,191 @@ func _load_game() -> void:
 	var offline_income := _settle_elapsed_income()
 	if offline_income > 0:
 		call_deferred("_set_status", "Welcome back! Your businesses earned %d WB while you were away." % offline_income)
+
+
+func _business_income(business: Dictionary) -> int:
+	var kind := str(business.get("type", ""))
+	if not BUSINESS_CATALOG.has(kind):
+		return 0
+	var base := int(BUSINESS_CATALOG[kind]["income"])
+	var level := maxi(1, int(business.get("level", 1)))
+	return int(round(float(base) * (1.0 + float(level - 1) * 0.25)))
+
+
+func _seed_rivals() -> void:
+	if not rival_businesses.is_empty():
+		return
+	var seeds := [
+		{"x": 7, "y": 9, "type": "shop", "owner": "Mason's Markets", "security": 0},
+		{"x": 17, "y": 9, "type": "coffee", "owner": "Mason's Markets", "security": 1},
+		{"x": 32, "y": 9, "type": "shop", "owner": "Harbour Group", "security": 0},
+		{"x": 43, "y": 19, "type": "hot_dog", "owner": "Harbour Group", "security": 0},
+		{"x": 17, "y": 29, "type": "coffee", "owner": "Fox & Co.", "security": 1},
+		{"x": 33, "y": 39, "type": "shop", "owner": "Fox & Co.", "security": 0}
+	]
+	for seed in seeds:
+		var cell := Vector2i(int(seed["x"]), int(seed["y"]))
+		if _tile_kind(cell) == "grass" and _has_road_access(cell):
+			seed["level"] = 1
+			seed["reputation"] = 75
+			seed["closed_until"] = 0
+			seed["reputation_until"] = 0
+			rival_businesses.append(seed)
+	_save_game()
+
+
+func _rival_at(cell: Vector2i) -> Dictionary:
+	for rival in rival_businesses:
+		if int(rival.get("x", -1)) == cell.x and int(rival.get("y", -1)) == cell.y:
+			return rival
+	return {}
+
+
+func _upgrade_selected_business() -> void:
+	if not _inside_map(selected_cell):
+		_set_status("Select one of your businesses first.")
+		return
+	var business := _business_at(selected_cell)
+	if business.is_empty():
+		_set_status("Select one of your businesses to upgrade.")
+		return
+	var level := maxi(1, int(business.get("level", 1)))
+	var kind := str(business.get("type", ""))
+	var cost := int(BUSINESS_CATALOG[kind]["cost"]) * level
+	if wallet < cost:
+		_set_status("You need %d WB for this upgrade." % cost)
+		return
+	wallet -= cost
+	business["level"] = level + 1
+	_set_status("%s upgraded to level %d. Earnings increased by 25%%." % [BUSINESS_CATALOG[kind]["name"], level + 1])
+	_refresh_interface()
+	queue_redraw()
+	_save_game()
+
+
+func _show_wars_menu() -> void:
+	if is_instance_valid(wars_panel):
+		wars_panel.queue_free()
+		wars_panel = null
+	wars_panel = PanelContainer.new()
+	wars_panel.anchor_left = 0.5
+	wars_panel.anchor_right = 0.5
+	wars_panel.anchor_top = 0.5
+	wars_panel.anchor_bottom = 0.5
+	wars_panel.offset_left = -245
+	wars_panel.offset_right = 245
+	wars_panel.offset_top = -180
+	wars_panel.offset_bottom = 180
+	ui_root.add_child(wars_panel)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	wars_panel.add_child(box)
+	var heading := _make_label("CITY WARS  ·  HEAT %d/100" % heat, 22, Color("#E46B68"))
+	box.add_child(heading)
+
+	var target := _rival_at(selected_cell)
+	if target.is_empty():
+		var hint := _make_label("Tap a rival business on the map, then open WARS.", 16, Color("#FFFFFF"))
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(hint)
+	else:
+		var target_name := "%s · %s" % [str(target.get("owner", "Rival")), str(BUSINESS_CATALOG[target["type"]]["name"])]
+		box.add_child(_make_label("Target: " + target_name, 17, Color("#F4D36B")))
+		_add_menu_button(box, "FIRE BOMB  ·  250 WB", _launch_attack.bind("fire"))
+		_add_menu_button(box, "VANDALISM  ·  150 WB", _launch_attack.bind("vandal"))
+		_add_menu_button(box, "PRICE WAR  ·  200 WB", _launch_attack.bind("price"))
+		_add_menu_button(box, "SUPPLY DISRUPTION  ·  180 WB", _launch_attack.bind("supply"))
+	var close_button := Button.new()
+	close_button.text = "CLOSE"
+	close_button.custom_minimum_size.y = 42
+	close_button.pressed.connect(_close_wars_menu)
+	box.add_child(close_button)
+
+
+func _add_menu_button(parent: VBoxContainer, caption: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size.y = 44
+	button.add_theme_font_size_override("font_size", 15)
+	button.pressed.connect(action)
+	parent.add_child(button)
+
+
+func _close_wars_menu() -> void:
+	if is_instance_valid(wars_panel):
+		wars_panel.queue_free()
+		wars_panel = null
+
+
+func _launch_attack(attack_type: String) -> void:
+	var target := _rival_at(selected_cell)
+	if target.is_empty():
+		_set_status("Select a rival business on the map first.")
+		_close_wars_menu()
+		return
+	var now := int(Time.get_unix_time_from_system())
+	if now - last_attack_time < 60:
+		_set_status("Attack cooldown: %d seconds." % (60 - (now - last_attack_time)))
+		return
+
+	var costs := {"fire": 250, "vandal": 150, "price": 200, "supply": 180}
+	var heat_added := {"fire": 22, "vandal": 10, "price": 8, "supply": 12}
+	var durations := {"fire": 300, "vandal": 600, "price": 900, "supply": 720}
+	if not costs.has(attack_type):
+		return
+	var cost := int(costs[attack_type])
+	if wallet < cost:
+		_set_status("You need %d WB for this attack." % cost)
+		return
+	if heat >= 95:
+		_set_status("Your Heat is too high. Lay low before attacking again.")
+		return
+
+	var rival_index := -1
+	for i in range(rival_businesses.size()):
+		if int(rival_businesses[i].get("x", -1)) == selected_cell.x and int(rival_businesses[i].get("y", -1)) == selected_cell.y:
+			rival_index = i
+			break
+	if rival_index < 0:
+		return
+
+	wallet -= cost
+	last_attack_time = now
+	heat = mini(100, heat + int(heat_added[attack_type]))
+	var duration := int(durations[attack_type])
+	var protection := int(rival_businesses[rival_index].get("security", 0))
+	duration = int(round(float(duration) * (1.0 - float(protection) * 0.18)))
+	match attack_type:
+		"fire":
+			rival_businesses[rival_index]["closed_until"] = now + duration
+			_set_status("Fire Bomb hit %s. Operations suspended temporarily." % rival_businesses[rival_index]["owner"])
+		"vandal":
+			rival_businesses[rival_index]["reputation"] = maxi(20, int(rival_businesses[rival_index].get("reputation", 75)) - 15)
+			rival_businesses[rival_index]["reputation_until"] = now + duration
+			_set_status("Vandalism damaged the rival's reputation.")
+		"price":
+			rival_businesses[rival_index]["price_until"] = now + duration
+			_set_status("Price war launched. Rival margins are reduced temporarily.")
+		"supply":
+			rival_businesses[rival_index]["supply_until"] = now + duration
+			_set_status("Supply disruption launched against the rival.")
+	_close_wars_menu()
+	_refresh_interface()
+	queue_redraw()
+	_save_game()
+
+
+func _tick_rival_effects() -> void:
+	var now := int(Time.get_unix_time_from_system())
+	for i in range(rival_businesses.size()):
+		if int(rival_businesses[i].get("closed_until", 0)) <= now:
+			rival_businesses[i]["closed_until"] = 0
+		if int(rival_businesses[i].get("reputation_until", 0)) > 0 and int(rival_businesses[i]["reputation_until"]) <= now:
+			rival_businesses[i]["reputation"] = 75
+			rival_businesses[i]["reputation_until"] = 0
+		if int(rival_businesses[i].get("price_until", 0)) <= now:
+			rival_businesses[i]["price_until"] = 0
+		if int(rival_businesses[i].get("supply_until", 0)) <= now:
+			rival_businesses[i]["supply_until"] = 0
+
