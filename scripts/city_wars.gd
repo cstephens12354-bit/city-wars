@@ -13,6 +13,7 @@ const BUSINESS_CATALOG := {
 	"shop": {"name": "Corner Shop", "short": "S", "cost": 400, "income": 6, "colour": Color("#6E9BC9")}
 }
 
+var terrain_map: Array = []
 var wallet: int = 500
 var owned_tiles: Dictionary = {}
 var businesses: Array[Dictionary] = []
@@ -54,7 +55,8 @@ var last_income_tick: int = 0
 
 
 func _ready() -> void:
-	get_viewport().size_changed.connect(queue_redraw)
+	get_viewport().size_changed.connect(_on_viewport_resized)
+	_generate_terrain()
 	_load_game()
 	_seed_rivals()
 	var supabase: Variant = get_node_or_null("/root/Supabase")
@@ -65,6 +67,20 @@ func _ready() -> void:
 	_create_timers()
 	_refresh_interface()
 	queue_redraw()
+
+
+func _on_viewport_resized() -> void:
+	_clamp_camera()
+	queue_redraw()
+
+
+func _generate_terrain() -> void:
+	terrain_map.clear()
+	for y in range(GRID_SIZE):
+		var row: Array[String] = []
+		for x in range(GRID_SIZE):
+			row.append(_compute_tile_kind(Vector2i(x, y)))
+		terrain_map.append(row)
 
 
 func _notification(what: int) -> void:
@@ -539,6 +555,12 @@ func _is_water_base(cell: Vector2i) -> bool:
 
 
 func _tile_kind(cell: Vector2i) -> String:
+	if not _inside_map(cell) or terrain_map.is_empty():
+		return "void"
+	return str(terrain_map[cell.y][cell.x])
+
+
+func _compute_tile_kind(cell: Vector2i) -> String:
 	if abs(cell.x - 10) <= 2 and abs(cell.y - 35) <= 2 and (abs(cell.x - 10) + abs(cell.y - 35) <= 4):
 		return "water"
 
@@ -793,6 +815,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.position.distance_to(mouse_press_position) > 5.0:
 			mouse_is_dragging = true
 			camera_offset += event.relative
+			_clamp_camera()
 			queue_redraw()
 
 	elif event is InputEventScreenTouch:
@@ -824,13 +847,23 @@ func _unhandled_input(event: InputEvent) -> void:
 						_set_zoom(camera_zoom * (new_distance / old_distance))
 			else:
 				camera_offset += event.relative
+				_clamp_camera()
 			touch_points[event.index] = event.position
 			queue_redraw()
 
 
 func _set_zoom(value: float) -> void:
 	camera_zoom = clampf(value, 0.40, 1.45)
+	_clamp_camera()
 	queue_redraw()
+
+
+func _clamp_camera() -> void:
+	var half_view := get_viewport_rect().size * 0.5
+	var half_map := Vector2(GRID_SIZE * TILE_W * 0.5, GRID_SIZE * TILE_H * 0.5) * camera_zoom
+	var max_offset := Vector2(maxf(0.0, half_map.x - half_view.x), maxf(0.0, half_map.y - half_view.y))
+	camera_offset.x = clampf(camera_offset.x, -max_offset.x, max_offset.x)
+	camera_offset.y = clampf(camera_offset.y, -max_offset.y, max_offset.y)
 
 
 func _save_game() -> void:
