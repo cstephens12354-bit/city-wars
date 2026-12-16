@@ -963,7 +963,7 @@ func _location_multiplier(cell: Vector2i) -> float:
 		multiplier = 1.12
 
 	for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		var neighbour := cell + offset
+		var neighbour: Vector2i = cell + offset
 		if _inside_map(neighbour) and _tile_kind(neighbour) in ["park", "shore"]:
 			multiplier += 0.05
 			break
